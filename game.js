@@ -83,7 +83,10 @@ const venues = [
   { name:'Kai’s Townhouse',district:'West End',owner:2,x:-60,z:-20,doorX:-60,doorZ:-8,kind:'home',color:0x575686 },
   { name:'Harbor Metro',x:100,z:-100,doorX:100,doorZ:-88,kind:'metro',color:0x1a8391 },
   { name:'Metro General Hospital',x:60,z:60,doorX:60,doorZ:48,kind:'hospital',color:0x71949f },
-  { name:'Metro Police Station',x:-20,z:60,doorX:-20,doorZ:48,kind:'police',color:0x4b6695 }
+  { name:'Metro Police Station',x:-20,z:60,doorX:-20,doorZ:48,kind:'police',color:0x4b6695 },
+  { name:'Common Ground Café',x:-60,z:20,doorX:-60,doorZ:8,kind:'cafe',color:0xbb7958 },
+  { name:'Ironline Gym',x:20,z:60,doorX:20,doorZ:48,kind:'gym',color:0x4e888d },
+  { name:'Threadline Outfitters',x:-60,z:60,doorX:-60,doorZ:48,kind:'shop',color:0x946286 }
 ];
 function sign(text,x,y,z,rotation,width=13) {
   const canvas=document.createElement('canvas');
@@ -294,6 +297,12 @@ for(const [index,venue] of venues.entries()){
     box(scene,x-5,.72,z+4.25,4,.15,1.25,0xe2e1db);
     solid(x+5,.55,z+4,5.3,1.1,1.6,0x9c6b54);
     box(scene,x+5,1.35,z+4,.2,.78,2,0x26374c);
+  } else if(['cafe','gym','shop'].includes(venue.kind)){
+    solid(x,.48,z+3.8,8,.96,1.4,venue.color);
+    for(const side of [-1,1]){
+      solid(x+side*5.9,.45,z+.4,2.5,.9,1.6,0x586d7b);
+      box(scene,x+side*5.9,1.03,z+.4,1.8,.25,.9,venue.color);
+    }
   } else if(venue.kind==='police'){
     solid(x,.48,z+3.6,8,.96,1.4,0x526e8d);
     for(const dx of [-6,6]){
@@ -395,9 +404,11 @@ function nearbyLocal(){
 function talk(){
   if(paused)return;
   const local=nearbyLocal();
-  if(!local)return;
+  if(!local&&!partnerNearby())return;
   lastTalk=localTime+6;
-  $('conversation').textContent=local.name+': '+local.line;
+  const partner=looks[partnerIndex()];
+  const comment=profile().hygiene<55?'Let’s make a stop at home so you can freshen up.':campaign.memory==='Help first'?'You came back for me that first night. I haven’t forgotten.':campaign.memory==='Take the lead'?'You called the shots on our first job. Try letting me lead this one.':'I’m with you. Tell me if you want me to hold here.';
+  $('conversation').textContent=local?local.name+': '+local.line:partner.name+': '+comment;
   $('conversation').hidden=false;
 }
 $('talk').onclick=talk;
@@ -409,6 +420,7 @@ function availableVenue(){
 function useVenue(){
   if(paused)return;
   if(jobAction()){performJobAction();return;}
+  if(activityAvailable()){openActivities();return;}
   if(race){leaveRace();return;}
   if(!job&&!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4){enterRace();return;}
   const venue=availableVenue();
@@ -511,6 +523,34 @@ const cars=[
   makeCar(-55,-2.8,0x8ef5c6,-Math.PI/2),
   makeCar(83,46,0x9d83ef,0)
 ];
+const traffic=Array.from({length:6},(_,index)=>{
+  const model=makeCar(0,0,[0x5a8ebd,0xefce8b,0x70ad9b,0xb88eab,0xe5e7de,0xb8694e][index],0,true).mesh;
+  const physics=body(145,.63,145,new C.Box(new C.Vec3(1,.63,1.8)));
+  const r=index%2===0?117.2:122.8;
+  const route=[[-r,-r],[r,-r],[r,r],[-r,r]];
+  if(index%2)route.reverse();
+  return {model,physics,route,leg:Math.floor(index/2),distance:22+index*29,heading:0};
+});
+function updateTraffic(dt){
+  const p=position();
+  for(const car of traffic){
+    const from=car.route[car.leg],to=car.route[(car.leg+1)%4];
+    const dx=to[0]-from[0],dz=to[1]-from[1],length=Math.hypot(dx,dz);
+    const next=car.distance+dt*9;
+    const x=from[0]+dx*Math.min(1,next/length),z=from[1]+dz*Math.min(1,next/length);
+    if((!indoors&&Math.hypot(p.x-x,p.z-z)<5)||cars.some(other=>Math.hypot(other.physics.position.x-x,other.physics.position.z-z)<4))continue;
+    car.distance=next;
+    car.heading=Math.atan2(dx,dz);
+    car.physics.position.set(x,.63,z);
+    car.physics.quaternion.setFromEuler(0,car.heading,0);
+    car.physics.aabbNeedsUpdate=true;
+    car.model.visible=true;
+    car.model.position.set(x,0,z);
+    car.model.rotation.y=car.heading;
+    if(car.distance>=length){car.distance-=length;car.leg=(car.leg+1)%4;}
+  }
+  world.broadphase.dirty=true;
+}
 const ambulance=makeCar(42.8,11,0xeceef1,0);
 box(ambulance.mesh,0,.9,-.22,1.91,.75,2.35,0xeceef1);
 box(ambulance.mesh,0,1.36,.48,1.7,.14,.25,0xe34956,0x76262d);
@@ -754,7 +794,7 @@ $('open-map').onclick=()=>{
   mapDialog.showModal();
 };
 window.addEventListener('keydown',event=>{
-  if(mapDialog.open||$('room').open||jobMenu.open||puzzle.open||garage.open)return;
+  if(mapDialog.open||$('room').open||jobMenu.open||puzzle.open||garage.open||phone.open||activities.open)return;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code)&&!paused)event.preventDefault();
   keys.add(event.code);
   if(event.repeat)return;
@@ -766,6 +806,9 @@ window.addEventListener('keydown',event=>{
   if(event.code==='KeyQ')cycleWeapon();
   if(/^Digit[1-4]$/.test(event.code))equipWeapon(Number(event.code.at(-1))%4);
   if(event.code==='KeyV')openGarage();
+  if(event.code==='KeyT')switchLead();
+  if(event.code==='KeyY')togglePartner();
+  if(event.code==='KeyI')openPhone();
   if(event.code==='KeyX')fireWeapon();
   if(event.code==='KeyC'&&!paused)cycleView();
   if(event.code==='KeyM'&&!paused)$('open-map').click();
@@ -874,13 +917,13 @@ function move(dt){
     orbit-=turn;
     car.physics.quaternion.setFromEuler(0,car.heading,0);
     car.physics.aabbNeedsUpdate=true;
-    const traction=1-Math.exp(-dt*(car.airborne?1.15:boost?14:onGrass?4:8));
+    const traction=1-Math.exp(-dt*(car.airborne?1.15:boost?14:onGrass?4:weather()==='Rain'?5.5:8));
     car.physics.velocity.x=T.MathUtils.lerp(car.physics.velocity.x,Math.sin(car.heading)*car.speed,traction);
     car.physics.velocity.z=T.MathUtils.lerp(car.physics.velocity.z,Math.cos(car.heading)*car.speed,traction);
   }else{
     const x=Math.sin(orbit)*forward-Math.cos(orbit)*right;
     const z=Math.cos(orbit)*forward+Math.sin(orbit)*right;
-    const rate=(boost?10:5.7)/Math.max(1,Math.hypot(x,z));
+    const rate=(boost?8+profile().energy*.02+profile().fitness*.12:5.7)/Math.max(1,Math.hypot(x,z));
     const grounded=hasSupport(player,.48);
     if(jumpQueued&&grounded)player.velocity.y=6.9;
     jumpQueued=false;
@@ -936,6 +979,7 @@ function drawMap(){
   for(const venue of venues){minimap.fillStyle=venue.kind==='metro'?'#73e0d3':'#c2aaf0';minimap.fillRect(mx(venue.x)-2,mz(venue.z)-2,4,4);}
   const task=jobTarget()||objective();
   if(waypoint){
+    drawRoute(minimap,p,waypoint,mx,mz);
     const x=T.MathUtils.clamp(mx(waypoint.x),6,164),z=T.MathUtils.clamp(mz(waypoint.z),6,164);
     minimap.fillStyle='#78ffdc';
     minimap.fillRect(x-3,z-3,6,6);
@@ -947,7 +991,7 @@ function drawMap(){
     minimap.fill();
   }
   minimap.fillStyle='#b2c5dc';
-  for(const car of cars)minimap.fillRect(mx(car.physics.position.x)-1.5,mz(car.physics.position.z)-1.5,3,3);
+  for(const car of [...cars,...traffic])minimap.fillRect(mx(car.physics.position.x)-1.5,mz(car.physics.position.z)-1.5,3,3);
   minimap.save();
   minimap.translate(85,85);
   minimap.rotate(-(active?.heading??facing));
@@ -984,6 +1028,16 @@ locations.forEach((location,index)=>{
   destinations.append(button);
 });
 $('clear-waypoint').onclick=()=>selectWaypoint(null);
+function drawRoute(ctx,p,target,mapX,mapZ){
+  const nearest=value=>roads.reduce((best,road)=>Math.abs(value-road)<Math.abs(value-best)?road:best);
+  const startRoad=nearest(p.z),endRoad=nearest(target.z),vertical=nearest(target.x);
+  ctx.beginPath();
+  ctx.strokeStyle='#77eec388';
+  ctx.lineWidth=2;
+  ctx.moveTo(mapX(p.x),mapZ(p.z));
+  for(const [x,z] of [[p.x,startRoad],[vertical,startRoad],[vertical,endRoad],[target.x,endRoad],[target.x,target.z]])ctx.lineTo(mapX(x),mapZ(z));
+  ctx.stroke();
+}
 function drawOverview(){
   const toMap=value=>180+value*1.1;
   overview.fillStyle='#142233';
@@ -1003,6 +1057,7 @@ function drawOverview(){
     overview.arc(toMap(x),toMap(z),r,0,Math.PI*2);
     overview.fill();
   };
+  if(waypoint&&!indoors&&!race)drawRoute(overview,position(),waypoint,toMap,toMap);
   const target=jobTarget()||objective();
   if(target)dot(target.x,target.z,7,'#ffd475');
   if(!indoors){const p=race?circuitGate:position();dot(p.x,p.z,5,'#fff');}
@@ -1047,7 +1102,12 @@ staff.rotation.y=Math.PI;
 scene.add(staff);
 let job=null, jobResult='', jobNotice=0, pattern=[], matched=0;
 const symbols=['Circle','Square','Triangle','Star'];
+const relayGym=venues.find(venue=>venue.kind==='gym');
+const relayHome=venues.find(venue=>venue.owner===0);
 const stages={
+  duoSignal:{target:{x:relayGym.room.x,z:relayGym.room.z+1,room:relayGym},lead:1,detail:'Maya needs to collect the dispatch key at Ironline Gym. Leave Ari near the bank if you want to split up.',action:'Collect dispatch key'},
+  duoParcel:{target:{x:bank.room.x,z:bank.room.z+1,room:bank},lead:0,detail:'Switch to Ari to claim the sealed relay parcel inside Meridian Bank.',action:'Collect relay parcel'},
+  duoHome:{target:{x:relayHome.room.x,z:relayHome.room.z+.3,room:relayHome},together:true,detail:'Regroup and bring both partners inside Ari’s apartment to finish the relay.',action:'Finish Night Relay'},
   bank:{target:{x:bank.doorX,z:bank.doorZ},detail:'Go to Meridian Bank and enter through the front door.'},
   console:{target:consoleStation,detail:'Use the symbol console inside the bank.',action:'Use symbol console'},
   loot:{target:parcelStation,detail:'Take the gold case from the vault area.',action:'Take gold case'},
@@ -1058,7 +1118,7 @@ const stages={
   hospital:{target:{x:hospital.doorX,z:hospital.doorZ},detail:'Exit the ambulance and go through the hospital entrance.'},
   handoff:{target:reception,detail:'Speak to the receptionist to hand over the patient.',action:'Hand over patient'}
 };
-const jobNames={vault:'The Meridian Job',medical:'Emergency Run'};
+const jobNames={vault:'The Meridian Job',medical:'Emergency Run',duo:'Night Relay'};
 function jobTarget(){
   const target=stages[job?.phase]?.target;
   if(job?.phase==='board'&&!active)return ambulance.physics.position;
@@ -1067,7 +1127,8 @@ function jobTarget(){
 }
 function startJob(kind){
   if(race)return;
-  job={kind,phase:kind==='vault'?'bank':'patient',time:0};
+  job={kind,phase:kind==='vault'?'bank':kind==='duo'?'duoSignal':'patient',time:0};
+  if(kind==='duo'&&lead===2){lead=0;syncTeamLook();}
   jobResult='';
   onJobVenue(indoors);
   jobMenu.close();
@@ -1079,6 +1140,9 @@ function onJobVenue(venue){
 }
 function endJob(message,completed=false){
   if(completed&&job){
+    campaign.credits+=job.kind==='duo'?60:40;
+    if(job.kind==='duo')addBond(12);
+    saveCampaign();
     try{
       const key='metroverse-job-'+job.kind;
       localStorage.setItem(key,String((Number(localStorage.getItem(key))||0)+1));
@@ -1097,14 +1161,22 @@ $('open-jobs').onclick=()=>{
 };
 $('start-vault').onclick=()=>startJob('vault');
 $('start-medical').onclick=()=>startJob('medical');
+$('start-duo').onclick=()=>startJob('duo');
 $('cancel-job').onclick=()=>{endJob('City job ended.');jobMenu.close();};
 function jobAction(){
   const stage=stages[job?.phase];
-  return !active&&stage?.action&&(stage.target.room||null)===indoors&&
+  return !active&&stage?.action&&(stage.lead===undefined||stage.lead===lead)&&(!stage.together||partnerNearby())&&(stage.target.room||null)===indoors&&
     distanceTo(stage.target.x,stage.target.z)<3;
 }
 function performJobAction(){
-  if(job.phase==='console'){
+  if(job.phase==='duoSignal'){
+    job.phase='duoParcel';
+    teamMessage(campaign.memory==='Help first'?'Maya: You covered my shift. I’ll return the favour.':'Maya: Key secured. Your turn, Ari.');
+  }else if(job.phase==='duoParcel'){
+    job.phase='duoHome';
+  }else if(job.phase==='duoHome'){
+    endJob('Night Relay complete · +60 credits · bond increased.',true);
+  }else if(job.phase==='console'){
     keys.clear();
     pointerKeys.clear();
     pattern=Array.from({length:4},()=>symbols[Math.floor(Math.random()*symbols.length)]);
@@ -1157,7 +1229,7 @@ function showJobHud(){
   const stage=stages[job.phase];
   $('progress').textContent='CITY JOB';
   $('objective').textContent=jobNames[job.kind];
-  $('detail').textContent=stage.detail;
+  $('detail').textContent=stage.lead!==undefined&&stage.lead!==lead?'Switch to '+looks[stage.lead].name+' with T. '+stage.detail:stage.detail;
   $('distance').textContent=indoors&&stage.target.room!==indoors?'Exit to street':Math.round(distanceTo(target.x,target.z))+' m';
   $('route-status').textContent=job.time?Math.ceil(job.time)+' s left':'';
   marker.visible=!indoors||stage.target.room===indoors;
@@ -1177,7 +1249,7 @@ const weaponBarrel=box(weaponMesh,0,0,.09,.17,.16,.48,0x4c7290);
 box(weaponMesh,0,-.11,-.02,.12,.21,.14,0x1d314c);
 box(weaponMesh,0,.027,.29,.19,.11,.07,0x9cf3e2,0x356857);
 weaponMesh.visible=false;
-const patrol=Array.from({length:3},(_,index)=>{
+const patrol=Array.from({length:6},(_,index)=>{
   const mesh=avatar.clone(true);
   dress(mesh,(index+1)%3);
   mesh.children[0].material=material(0x334e9a);
@@ -1204,8 +1276,8 @@ function sayCombat(message){
   noticeClock=2.8;
 }
 function raiseHeat(amount){
-  wanted=Math.min(3,wanted+amount);
-  heat=22+wanted*7;
+  wanted=Math.min(6,wanted+amount);
+  heat=22+wanted*5;
 }
 function equipWeapon(index){
   if(paused||active||race)return;
@@ -1308,7 +1380,7 @@ function officerFire(unit,p){
   bolt.velocity.copy(policeDirection).multiplyScalar(16+wanted*1.5);
   bolt.life=1.55;
   bolt.venue=indoors;
-  unit.shootAt=localTime+1.6-wanted*.18;
+  unit.shootAt=localTime+1.7-wanted*.12;
 }
 function stopBolt(bolt){
   bolt.life=0;
@@ -1346,11 +1418,11 @@ function placePatrol(unit,index,p){
   unit.venue=indoors;
   unit.shootAt=localTime+2.25+index*.36;
   if(indoors){
-    unit.mesh.position.set(indoors.room.x+(index-1)*1.75,.5,indoors.room.z-6);
+    unit.mesh.position.set(indoors.room.x+(index%3-1)*1.75,.5,indoors.room.z-6+Math.floor(index/3)*1.2);
   }else{
     const road=roads.reduce((a,b)=>Math.abs(a-p.z)<Math.abs(b-p.z)?a:b);
     const side=p.x>100?-1:1;
-    unit.mesh.position.set(T.MathUtils.clamp(p.x+side*(12+index*4),-140,140),.5,road+(index-1)*1.7);
+    unit.mesh.position.set(T.MathUtils.clamp(p.x+side*(12+index*4),-140,140),.5,road+(index%3-1)*1.7);
   }
   unit.mesh.visible=true;
 }
@@ -1409,7 +1481,7 @@ function showCombatHud(){
   $('equip').textContent=arsenal[equipped].name+' · Q';
   $('fire').hidden=!equipped||Boolean(active);
   $('reticle').hidden=!visible||!equipped||Boolean(active);
-  $('wanted').textContent=(wanted?'Wanted '+wanted+' / 3 · '+Math.ceil(heat)+' s · Health '+Math.ceil(health)+'%':'')+
+  $('wanted').textContent=(wanted?'Wanted '+wanted+' / 6 · '+Math.ceil(heat)+' s · Health '+Math.ceil(health)+'%':'')+
     (noticeClock?(wanted?' · ':'')+combatNotice:'');
 }
 const garage=$('garage');
@@ -1441,8 +1513,11 @@ function spawnVehicle(model){
     scene.remove(garageVehicle.mesh);
     garageVehicle.wheelGeometries?.forEach(geometry=>geometry.dispose());
   }
-  const vehicle=model.bike?makeBike(point.x,point.z,model,orbit):
-    makeCar(point.x,point.z,model.color,orbit,false,model.variant);
+  const paint=$('garage-paint').value;
+  const color=paint?Number.parseInt(paint,16):model.color;
+  const vehicle=model.bike?makeBike(point.x,point.z,{...model,color},orbit):
+    makeCar(point.x,point.z,color,orbit,false,model.variant);
+  if(paint&&partnerNearby())addBond(1);
   vehicle.name=model.name;
   vehicle.top=model.top;
   vehicle.accel=model.accel;
@@ -1463,6 +1538,188 @@ for(const model of models){
   button.onclick=()=>spawnVehicle(model);
   $('garage-options').append(button);
 }
+const phone=$('phone'),activities=$('activities');
+const partners=[{x:2,z:10,venue:null},{x:-2,z:10,venue:null}];
+const companion=avatar.clone(true);
+companion.visible=false;
+companion.children.at(-1).visible=false;
+scene.add(companion);
+let lead=Number($('character').value)||0,following=true,teamNotice='',teamNoticeTime=0;
+const initialProfile=()=>({energy:100,hygiene:100,fitness:0,shirt:null});
+const campaign={bond:28,credits:120,memory:'',profiles:[initialProfile(),initialProfile(),initialProfile()]};
+try{
+  const saved=JSON.parse(localStorage.getItem('metroverse-campaign'));
+  if(saved){
+    campaign.bond=T.MathUtils.clamp(Number(saved.bond)||0,0,100);
+    campaign.credits=Math.max(0,Number(saved.credits)||0);
+    campaign.memory=typeof saved.memory==='string'?saved.memory:'';
+    for(const [index,profile] of campaign.profiles.entries())Object.assign(profile,saved.profiles?.[index]||{});
+  }
+}catch{}
+function saveCampaign(){
+  try{localStorage.setItem('metroverse-campaign',JSON.stringify(campaign));}catch{}
+}
+function profile(){return campaign.profiles[lead]||campaign.profiles[0];}
+function bondName(){return ['Acquaintances','Partners','Trusted','In Sync'][Math.min(3,Math.floor(campaign.bond/25))];}
+function addBond(amount){
+  campaign.bond=T.MathUtils.clamp(campaign.bond+amount,0,100);
+  saveCampaign();
+}
+function teamMessage(message){
+  teamNotice=message;
+  teamNoticeTime=5;
+}
+function partnerIndex(){return lead<2?1-lead:null;}
+function partnerNearby(){
+  const other=partnerIndex();
+  if(other===null)return false;
+  const point=partners[other];
+  return point.venue===indoors&&distanceTo(point.x,point.z)<12;
+}
+function styleFigure(model,index){
+  dress(model,index);
+  const shirt=campaign.profiles[index]?.shirt;
+  if(shirt!==null&&Number.isFinite(shirt))for(const part of [0,5,6])model.children[part].material=material(shirt);
+}
+function syncTeamLook(){
+  $('character').value=String(lead);
+  chooseCharacter();
+  styleFigure(avatar,lead);
+  const look=looks[lead]||looks[0];
+  paintFace(portrait,{...look,shirt:profile().shirt??look.shirt},true);
+  const other=partnerIndex();
+  if(other!==null)styleFigure(companion,other);
+}
+$('character').onchange=()=>{
+  if(active){$('character').value=String(lead);return;}
+  lead=Number($('character').value)||0;
+  syncTeamLook();
+};
+syncTeamLook();
+function switchLead(){
+  if(paused||active||race||wanted){teamMessage('Switch leads when on foot and clear of patrols.');return;}
+  if(lead===2){
+    lead=0;
+  }else{
+    partners[lead]={x:player.position.x,z:player.position.z,venue:indoors};
+    const next=1-lead;
+    const point=partners[next];
+    lead=next;
+    if(!following||point.venue===indoors){
+      indoors=point.venue;
+      player.position.set(point.x,.52,point.z);
+      player.velocity.setZero();
+    }
+  }
+  onJobVenue(indoors);
+  syncTeamLook();
+  teamMessage(looks[lead].name+' is leading');
+}
+function togglePartner(){
+  if(lead===2){teamMessage('Switch to Ari or Maya to use partner commands.');return;}
+  following=!following;
+  teamMessage(looks[1-lead].name+(following?' is following':' is holding position'));
+}
+$('swap-lead').onclick=switchLead;
+$('hold-partner').onclick=togglePartner;
+const fatigueMarks=new T.Group();
+for(const side of [-1,1])box(fatigueMarks,side*.079,1.125,.243,.055,.013,.012,0x805b68);
+avatar.add(fatigueMarks);
+fatigueMarks.visible=false;
+let saveClock=0;
+function updateTeam(dt){
+  const other=partnerIndex();
+  const p=position();
+  if(other!==null){
+    const point=partners[other];
+    if(following){
+      const gap=distanceTo(point.x,point.z);
+      if(point.venue!==indoors||gap>32||active){
+        point.x=p.x-Math.sin(orbit)*2.7;
+        point.z=p.z-Math.cos(orbit)*2.7;
+        point.venue=indoors;
+      }else if(gap>2.5){
+        const dx=p.x-point.x,dz=p.z-point.z;
+        const step=Math.min(7*dt,gap-2.3)/gap;
+        const fits=(x,z)=>obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.48||
+          Math.abs(x-mesh.position.x)>mesh.scale.x/2+.3||Math.abs(z-mesh.position.z)>mesh.scale.z/2+.3);
+        if(fits(point.x+dx*step,point.z))point.x+=dx*step;
+        if(fits(point.x,point.z+dz*step))point.z+=dz*step;
+        companion.rotation.y=Math.atan2(dx,dz);
+        for(const leg of [3,4])companion.children[leg].rotation.x=Math.sin(localTime*9+leg*Math.PI)*.46;
+      }else for(const leg of [3,4])companion.children[leg].rotation.x=0;
+    }
+    companion.visible=!race&&point.venue===indoors&&(!active||!following);
+    companion.position.set(point.x,.51,point.z);
+  }else companion.visible=false;
+  teamNoticeTime=Math.max(0,teamNoticeTime-dt);
+  const stats=profile();
+  const running=!active&&nowDown('ShiftLeft','ShiftRight')&&nowDown('KeyW','KeyA','KeyS','KeyD');
+  stats.energy=Math.max(0,stats.energy-dt*(running?.22:.046));
+  stats.hygiene=Math.max(0,stats.hygiene-dt*(running?.16:.033));
+  fatigueMarks.visible=stats.energy<42&&!active;
+  saveClock+=dt;
+  if(saveClock>=20){saveClock=0;saveCampaign();}
+}
+window.addEventListener('pagehide',saveCampaign);
+const forecast=['Fog','Clear','Overcast','Rain'];
+function weather(){return forecast[Math.floor(hour/6)%forecast.length];}
+function openPhone(){
+  if(paused||phone.open)return;
+  keys.clear();
+  pointerKeys.clear();
+  const next=Math.floor(hour/6)+1;
+  const stats=profile();
+  $('phone-team').textContent=looks[lead].name+' · '+(partnerIndex()===null?'Solo':bondName()+' · Bond '+campaign.bond+'/100');
+  $('phone-condition').textContent='Energy '+Math.ceil(stats.energy)+'% · Hygiene '+Math.ceil(stats.hygiene)+'% · Fitness '+stats.fitness;
+  $('phone-weather').textContent='Now '+weather()+' · '+forecast[next%4]+' forecast at '+String(next*6%24).padStart(2,'0')+':00';
+  $('phone-money').textContent='Credits '+campaign.credits;
+  $('phone-memory').textContent=campaign.memory?'Origin choice: '+campaign.memory:'Choose how your partnership began. This changes partner dialogue.';
+  phone.showModal();
+}
+$('open-phone').onclick=openPhone;
+for(const [id,choice] of [['remember-kind','Help first'],['remember-bold','Take the lead']]){
+  $(id).onclick=()=>{campaign.memory=choice;saveCampaign();$('phone-memory').textContent='Origin choice: '+choice;};
+}
+const activityList={
+  home:[{name:'Shower',cost:0,hygiene:100},{name:'Rest',cost:0,energy:100}],
+  cafe:[{name:'Meal and drinks',cost:14,energy:28,bond:8}],
+  gym:[{name:'Train together',cost:10,energy:-12,hygiene:-22,fitness:1,bond:7}],
+  shop:[{name:'Teal jacket',cost:18,shirt:0x55c6b6,bond:4},{name:'Coral streetwear',cost:18,shirt:0xf07c71,bond:4},{name:'Indigo hoodie',cost:18,shirt:0x777ed0,bond:4}]
+};
+function activityAvailable(){
+  return !active&&Boolean(activityList[indoors?.kind])&&distanceTo(indoors.room.x,indoors.room.z+.25)<2.8;
+}
+function openActivities(){
+  if(!activityAvailable())return;
+  keys.clear();
+  pointerKeys.clear();
+  $('activity-place').textContent=indoors.name;
+  const updateHint=()=>{$('activity-hint').textContent='Credits '+campaign.credits+' · '+(partnerNearby()?'Your partner is here':'Solo visit');};
+  updateHint();
+  const list=$('activity-options');
+  list.replaceChildren();
+  for(const activity of activityList[indoors.kind]){
+    const button=document.createElement('button');
+    button.textContent=activity.name+(activity.cost?' · '+activity.cost+' credits':'');
+    button.onclick=()=>{
+      if(campaign.credits<activity.cost){$('activity-hint').textContent='You need more credits. Complete a city job to earn some.';return;}
+      const stats=profile();
+      campaign.credits-=activity.cost;
+      if(activity.energy)stats.energy=T.MathUtils.clamp(stats.energy+activity.energy,0,100);
+      if(activity.hygiene)stats.hygiene=T.MathUtils.clamp(stats.hygiene+activity.hygiene,0,100);
+      if(activity.fitness)stats.fitness=Math.min(8,stats.fitness+activity.fitness);
+      if(activity.shirt)stats.shirt=activity.shirt;
+      if(activity.bond&&partnerNearby())addBond(activity.bond);
+      syncTeamLook();
+      saveCampaign();
+      teamMessage(activity.name+' complete');
+      activities.close();
+    };
+    list.append(button);
+  }
+  activities.showModal();
+}
 let renderer;
 try{
   renderer=new T.WebGLRenderer({canvas:$('world'),antialias:devicePixelRatio<1.6,powerPreference:'high-performance'});
@@ -1481,25 +1738,31 @@ let nextHud=0;
 function frame(time){
   const dt=Math.min(.05,(time-last)/1000);
   last=time;
-  if(!paused&&!mapDialog.open&&!jobMenu.open&&!puzzle.open&&!garage.open){
+  const playing=!paused&&!mapDialog.open&&!jobMenu.open&&!puzzle.open&&!garage.open&&!phone.open&&!activities.open;
+  if(playing){
     airNotice=Math.max(0,airNotice-dt);
     if(checkpoint&&!race&&!job){
       remaining=Math.max(0,remaining-dt);
       if(!remaining){checkpoint=0;retry=true;}
     }
+    if(!race)updateTraffic(dt);
     if(!race||race.time>=0)move(dt);
     if(race)updateRace(dt);else updateJob(dt);
     updatePatrol(dt);
     hour=(hour+dt/14)%24;
   }
-  updateLocals(paused||mapDialog.open?0:dt);
+  updateLocals(playing?dt:0);
+  updateTeam(playing?dt:0);
   patient.visible=job?.phase==='patient'||job?.phase==='board';
   parcel.visible=job?.phase==='loot';
   consolePad.material.emissiveIntensity=job?.phase==='console'?2:.5;
   const p=position();
   const daylight=T.MathUtils.smoothstep(Math.sin((hour-6)*Math.PI/12),-.25,.27);
   scene.background=sky.copy(nightSky).lerp(daySky,daylight);
-  hemisphere.intensity=.65+daylight*1.6;
+  hemisphere.intensity=(.65+daylight*1.6)*(weather()==='Clear'?1:.79);
+  scene.fog.near=weather()==='Fog'?32:75;
+  scene.fog.far=weather()==='Fog'?120:weather()==='Rain'?185:255;
+  $('weather-fx').hidden=weather()!=='Rain'||Boolean(indoors);
   sun.intensity=daylight*2.6;
   windowMaterial.emissive.setHex(daylight<.45?0x9d632a:0x121b20);
   lamps[0].material.emissiveIntensity=1+4*(1-daylight);
@@ -1576,12 +1839,16 @@ function frame(time){
     const venue=availableVenue();
     const atGate=!job&&!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4;
     const jobPrompt=jobAction();
-    $('venue').hidden=paused||!(venue||atGate||race||jobPrompt);
-    $('venue').textContent=jobPrompt?stages[job.phase].action+' · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
+    const activity=activityAvailable();
+    $('team-tools').hidden=paused||Boolean(active);
+    $('hold-partner').textContent=following?'Hold · Y':'Follow · Y';
+    $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
+    $('venue').hidden=paused||!(venue||atGate||race||jobPrompt||activity);
+    $('venue').textContent=jobPrompt?stages[job.phase].action+' · F':activity?'Activities · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     const local=nearbyLocal();
-    $('talk').hidden=paused||!local;
-    $('talk').textContent=local?'Talk to '+local.name+' · G':'';
+    $('talk').hidden=paused||(!local&&!partnerNearby())||Boolean(active);
+    $('talk').textContent=local?'Talk to '+local.name+' · G':'Talk to partner · G';
     $('conversation').hidden=paused||localTime>=lastTalk;
     $('waypoint-status').hidden=!waypoint||Boolean(indoors)||Boolean(race);
     $('waypoint-status').textContent=waypoint?waypoint.name+' · '+Math.round(distanceTo(waypoint.x,waypoint.z))+' m':'';
