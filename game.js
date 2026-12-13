@@ -486,12 +486,25 @@ function useVenue(){
 $('venue').onclick=useVenue;
 
 function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
-  const mesh=createRoadCar(color,variant);
+  const mesh=createRoadCar(color,variant==='razor'||variant==='strada'?'coupe':variant);
+  if(variant==='razor'){
+    box(mesh,0,.29,1.73,1.67,.075,.42,0x182027);
+    for(const x of [-.58,.58])box(mesh,x,.70,-1.52,.09,.46,.12,0x222a30);
+    box(mesh,0,.95,-1.54,1.91,.09,.38,0x222a30);
+  }
+  if(variant==='strada'){
+    for(const x of [-.67,.67]){
+      box(mesh,x,.59,-1.33,.20,.058,.48,0x262a31);
+      box(mesh,x,.33,-1.83,.18,.13,.14,0x8b969d);
+    }
+    box(mesh,0,.71,-1.67,1.52,.10,.21,color);
+  }
   scene.add(mesh);
   if(visualOnly){mesh.visible=false;return {mesh};}
   const physics=body(x,1.12,z,new C.Box(new C.Vec3(1.03,.63,1.86)),920);
   const car=vehicleDynamics(mesh,physics,heading);
   car.modelSpec={color,variant};
+  car.steeringRate=variant==='razor'?1.57:variant==='strada'?1.93:1.85;
   return car;
 }
 function vehicleDynamics(mesh,physics,heading,bike=false){
@@ -511,7 +524,7 @@ function vehicleDynamics(mesh,physics,heading,bike=false){
 function makeBike(x,z,model,heading){
   const mesh=new T.Group();
   scene.add(mesh);
-  const radius=model.variant==='dirt' ? .39 : .34;
+  const radius=['dirt','rally'].includes(model.variant) ? .39 : .34;
   const tire=new T.CylinderGeometry(radius,radius,.18,12);
   const hub=new T.CylinderGeometry(radius*.55,radius*.55,.19,12);
   const wheels=[];
@@ -531,6 +544,21 @@ function makeBike(x,z,model,heading){
   box(mesh,0,1.07,.63,.61,.08,.1,0x384c58);
   box(mesh,0,.84,.77,.22,.1,.11,0xe6fbff,0x527b8a);
   box(mesh,0,.48,0,.28,.27,.42,0x58636c);
+  if(model.variant==='circuit'){
+    const nose=box(mesh,0,.90,.49,.48,.28,.57,model.color);
+    nose.rotation.x=-.27;
+    const screen=box(mesh,0,1.09,.43,.34,.18,.08,0x345468);
+    screen.rotation.x=-.52;
+    for(const x of [-.22,.22]){
+      box(mesh,x,.65,.32,.10,.39,.74,model.color);
+      box(mesh,x,.53,.21,.11,.07,.32,0xf4efe7);
+    }
+  }
+  if(model.variant==='rally'){
+    box(mesh,0,.72,.69,.24,.075,.64,model.color);
+    box(mesh,0,1.05,.62,.37,.27,.13,0xeee8d9);
+    box(mesh,0,.35,0,.43,.11,.58,0x9da5ab);
+  }
   const rider=avatar.clone(true);
   dress(rider,Number($('character').value));
   rider.scale.setScalar(.68);
@@ -542,6 +570,7 @@ function makeBike(x,z,model,heading){
   const physics=body(x,.65,z,new C.Box(new C.Vec3(.33,.48,1)),185);
   const bike=vehicleDynamics(mesh,physics,heading,true);
   bike.rider=rider;
+  bike.steeringRate=model.variant==='circuit'?1.72:model.variant==='rally'?2.47:2.25;
   bike.wheelGeometries=[tire,hub];
   bike.wheels=wheels;
   bike.wheelRadius=radius;
@@ -553,6 +582,10 @@ const models=[
   {name:'Volt Coupe',desc:'Fast sports car',variant:'coupe',color:0x53dfbe,top:34,accel:18},
   {name:'Ridge 4×4',desc:'All-purpose utility car',variant:'utility',color:0xe76a69,top:27,accel:15},
   {name:'Comet Street Bike',desc:'Light and quick motorcycle',variant:'street',color:0x60b5ed,top:32,accel:19,bike:true},
+  {name:'Razor GT',desc:'Wedge supercar with a fixed rear wing',variant:'razor',color:0xe8be42,top:44,accel:22},
+  {name:'Strada Veloce',desc:'Italian-style road supercar with quick turn-in',variant:'strada',color:0xd23146,top:41,accel:21},
+  {name:'Circuit GP',desc:'Full-fairing race bike tuned for fast sweepers',variant:'circuit',color:0x2f77e7,top:43,accel:24,bike:true},
+  {name:'Apex Rally 450',desc:'Tall enduro bike with quick low-speed steering',variant:'rally',color:0xf87922,top:31,accel:20,bike:true},
   {name:'Trail Dirt Bike',desc:'Stunt motorcycle',variant:'dirt',color:0xffa73f,top:28,accel:17,bike:true}
 ];
 const cars=[
@@ -613,6 +646,20 @@ for(const side of [-1,1]){
 cars.push(ambulance);
 const sea=buildCoast(scene,solid,body,C,sign);
 buildProving(scene,solid,body,C,box,sign);
+const motorPark={name:'Foundry Motor Park',x:32,z:-186};
+const motorRoads=[[29,-183,58,11],[58,-207,11,48],[29,-231,58,11]];
+for(const [x,z,w,d] of motorRoads)box(scene,x,.049,z,w,.025,d,0x3d464c);
+for(const z of [-183,-231]){
+  for(let x=11;x<52;x+=6)box(scene,x,.070,z,2.6,.014,.12,0xe9c575);
+}
+for(let z=-190;z>-225;z-=5)box(scene,58,.070,z,.12,.014,2.4,0xe9c575);
+for(const [x,z] of [[25,-201],[25,-217],[80,-204]]){
+  solid(x,2.7,z,13,5.4,9,0x66747c);
+  box(scene,x,5.57,z,13.6,.34,9.5,0x343f48);
+  for(const dx of [-3.4,0,3.4])box(scene,x+dx,1.8,z+4.54,2.85,3.2,.08,0x2e4453);
+  box(scene,x,4.1,z+4.6,11,.24,.18,0xf18d43,0x61401e);
+}
+sign('FOUNDRY MOTOR PARK',32,3.4,-193,0,11);
 const safari=createForest(scene,solid,body,C,sign,obstacles);
 for(const boat of sea.boats){
   boat.rider=avatar.clone(true);
@@ -1048,7 +1095,7 @@ function move(dt){
     car.speed=T.MathUtils.clamp(car.speed+forward*dt*car.accel*(car.airborne?.12:1),-8,maxSpeed);
     car.speed*=Math.exp(-dt*(boost?8:forward ? .32 : 1.45));
     car.steer=T.MathUtils.lerp(car.steer,right,1-Math.exp(-dt*15));
-    const turn=car.steer*dt*(car.airborne?.44:car.bike?2.25:1.85)*T.MathUtils.clamp(car.speed/4,-1,1)*(1-.27*Math.abs(car.speed)/27);
+    const turn=car.steer*dt*(car.airborne?.44:car.steeringRate)*T.MathUtils.clamp(car.speed/4,-1,1)*(1-.27*Math.abs(car.speed)/27);
     car.heading-=turn;
     orbit-=turn;
     car.physics.quaternion.setFromEuler(0,car.heading,0);
@@ -1101,6 +1148,8 @@ function drawMap(){
   minimap.fillRect(0,0,170,170);
   minimap.fillStyle='#4b675c';
   minimap.fillRect(mx(proving.left),mz(proving.north),192*scale,239*scale);
+  minimap.fillStyle='#a2a9af';
+  for(const [x,z,w,d] of motorRoads)minimap.fillRect(mx(x-w/2),mz(z-d/2),w*scale,d*scale);
   minimap.fillStyle='#a5a99a';
   minimap.fillRect(mx(-8.5),mz(-383),17*scale,234*scale);
   minimap.fillRect(mx(-76),mz(-278.5),153*scale,13*scale);
@@ -1190,6 +1239,7 @@ const locations=[
   ...coastalLocations,
   ...forestLocations,
   ...provingLocations,
+  motorPark,
   towerLocation,
   housePin,
   {name:'Downtown Spawn',x:0,z:10},
@@ -1237,6 +1287,8 @@ function drawOverview(){
   overview.fillRect(0,0,360,360);
   overview.fillStyle='#4b675c';
   overview.fillRect(mapX(proving.left),mapZ(proving.north),192*.315,239*.61);
+  overview.fillStyle='#a2a9af';
+  for(const [x,z,w,d] of motorRoads)overview.fillRect(mapX(x-w/2),mapZ(z-d/2),w*.315,d*.61);
   overview.fillStyle='#a5a99a';
   overview.fillRect(mapX(-8.5),mapZ(-383),17*.315,234*.61);
   overview.fillRect(mapX(-76),mapZ(-278.5),153*.315,13*.61);
