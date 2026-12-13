@@ -310,7 +310,7 @@ const locals=[];
 const localNames=['Nila','Ravi','Isha','Dev','Tara','Vik','Sam','Zoya','Meera','Noah','Priya','Leena'];
 const homeLines=[
   'Make yourself comfortable. Everyone’s in for the evening.',
-  'The race shuttle leaves from Circuit Gate, north of downtown.',
+  'The race shuttle leaves from Circuit Gate, south of downtown.',
   'I just got back from the metro. Harbor Station is busy today.',
   'The apartment is a good place to catch up before your next dispatch.'
 ];
@@ -616,7 +616,7 @@ function setPaused(value){
 }
 $('start').onclick=()=>{started=true;setPaused(false)};
 $('pause').onclick=()=>setPaused(true);
-$('action').onclick=interact;
+$('action').onclick=()=>{if(race?.finish)startRace();else interact();};
 function cycleView(){
   view=(view+1)%cameraViews.length;
   $('camera-view').textContent=cameraViews[view];
@@ -846,7 +846,7 @@ function drawOverview(){
   };
   const target=objective();
   if(target)dot(target.x,target.z,7,'#ffd475');
-  if(!indoors){const p=position();dot(p.x,p.z,5,'#fff');}
+  if(!indoors){const p=race?circuitGate:position();dot(p.x,p.z,5,'#fff');}
   locations.forEach((location,index)=>{
     dot(location.x,location.z,8,waypoint===location?'#78ffdc':'#b9cafa');
     overview.fillStyle='#142233';
@@ -930,8 +930,8 @@ function frame(time){
     const nearby=!active&&nearestCar();
     $('mode').textContent=race?'RACING':active?'DRIVING':'ON FOOT';
     $('speed').textContent=active?Math.round(Math.abs(active.speed)*3.6)+' km/h':'';
-    $('action').hidden=paused||Boolean(race)||(!active&&!nearby);
-    $('action').textContent=active?'Exit car · E':'Enter car · E';
+    $('action').hidden=paused||(race?!race.finish:!active&&!nearby);
+    $('action').textContent=race?'Race again · R':active?'Exit car · E':'Enter car · E';
     $('boost').textContent=active?'Brake':'Sprint';
     $('clock').textContent=String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0');
     const venue=availableVenue();
