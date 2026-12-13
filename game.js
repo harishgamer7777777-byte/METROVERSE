@@ -992,6 +992,12 @@ function drawMap(){
   }
   minimap.fillStyle='#b2c5dc';
   for(const car of [...cars,...traffic])minimap.fillRect(mx(car.physics.position.x)-1.5,mz(car.physics.position.z)-1.5,3,3);
+  const teammate=partnerIndex();
+  if(teammate!==null&&partners[teammate].venue===indoors){
+    const point=partners[teammate];
+    minimap.fillStyle='#c4a3ff';
+    minimap.fillRect(mx(point.x)-2,mz(point.z)-2,4,4);
+  }
   minimap.save();
   minimap.translate(85,85);
   minimap.rotate(-(active?.heading??facing));
@@ -1106,7 +1112,7 @@ const relayGym=venues.find(venue=>venue.kind==='gym');
 const relayHome=venues.find(venue=>venue.owner===0);
 const stages={
   duoSignal:{target:{x:relayGym.room.x,z:relayGym.room.z+1,room:relayGym},lead:1,detail:'Maya needs to collect the dispatch key at Ironline Gym. Leave Ari near the bank if you want to split up.',action:'Collect dispatch key'},
-  duoParcel:{target:{x:bank.room.x,z:bank.room.z+1,room:bank},lead:0,detail:'Switch to Ari to claim the sealed relay parcel inside Meridian Bank.',action:'Collect relay parcel'},
+  duoParcel:{target:{x:bank.room.x,z:bank.room.z+1,room:bank},lead:0,detail:'Claim the sealed relay parcel inside Meridian Bank.',action:'Collect relay parcel'},
   duoHome:{target:{x:relayHome.room.x,z:relayHome.room.z+.3,room:relayHome},together:true,detail:'Regroup and bring both partners inside Ari’s apartment to finish the relay.',action:'Finish Night Relay'},
   bank:{target:{x:bank.doorX,z:bank.doorZ},detail:'Go to Meridian Bank and enter through the front door.'},
   console:{target:consoleStation,detail:'Use the symbol console inside the bank.',action:'Use symbol console'},
@@ -1670,7 +1676,7 @@ function openPhone(){
   pointerKeys.clear();
   const next=Math.floor(hour/6)+1;
   const stats=profile();
-  $('phone-team').textContent=looks[lead].name+' · '+(partnerIndex()===null?'Solo':bondName()+' · Bond '+campaign.bond+'/100');
+  $('phone-team').textContent=looks[lead].name+' · '+(partnerIndex()===null?'Solo':bondName()+' · Bond '+campaign.bond+'/100 · '+(following?'Partner following':'Partner holding'));
   $('phone-condition').textContent='Energy '+Math.ceil(stats.energy)+'% · Hygiene '+Math.ceil(stats.hygiene)+'% · Fitness '+stats.fitness;
   $('phone-weather').textContent='Now '+weather()+' · '+forecast[next%4]+' forecast at '+String(next*6%24).padStart(2,'0')+':00';
   $('phone-money').textContent='Credits '+campaign.credits;
