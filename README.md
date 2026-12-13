@@ -52,6 +52,10 @@ At wanted level two, a patrol cruiser uses city streets to pursue the player. A 
 
 Backup branch: [pre-infinity-vehicle-entry](https://github.com/harishgamer7777777-byte/METROVERSE/tree/backup/pre-infinity-vehicle-entry).
 
+## Downtown streetscape milestone
+
+HPX uses an original map. Rockstar's official GTA VI material was used as a reference for how street-level detail supports a readable city, and the HPX streetscape assets are generated in code. This milestone adds textured road surfaces, painted crossings and stop lines, curbs, benches, planters, lamps, segmented facade glazing, daytime vehicle and player shadows on High and above, and wet-road roughness changes. The underlying city blocks, driving routes and mission destinations retain their existing layouts.
+
 ## Ultimate quality targets
 
 These are development goals. Performance depends on hardware and has yet to be benchmarked against these targets.

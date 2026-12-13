@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { dressStreets, asphaltSurface } from './streetscape.js';
 import { cityPatrolZone, patrolSpawn, closestRoadNode, steerPatrol } from './road-pursuit.js';
 import { makeDriverTransfer, animateTransfer, driverSeat, roadPosition } from './driver-entry.js';
 import { createForest, forest, forestLocations, inForest, safariSpecies } from './forest.js';
@@ -71,9 +72,15 @@ const layout = [];
 const stripes = [];
 const lamps=[];
 const roads = [-120,-80,-40,0,40,80,120];
+const asphalt=asphaltSurface(),roadPlane=new T.PlaneGeometry(13,300);
 for (const n of roads) {
-  box(scene,n,0.005,0,13,0.02,300,0x253440);
-  box(scene,0,0.007,n,300,0.02,13,0x253440);
+  for(const [x,z,yaw] of [[n,0,0],[0,n,Math.PI/2]]){
+    const road=new T.Mesh(roadPlane,asphalt);
+    road.rotation.set(-Math.PI/2,0,yaw,'XYZ');
+    road.position.set(x,yaw?.018:.016,z);
+    road.receiveShadow=true;
+    scene.add(road);
+  }
   for (let q=-147;q<149;q+=4) {
     if (roads.some(r=>Math.abs(q-r)<8)) continue;
     stripes.push([n,q,.12,1.8],[q,n,1.8,.12]);
@@ -177,8 +184,10 @@ for (let i=0;i<roads.length-1;i++) for (let j=0;j<roads.length-1;j++) {
   if(style===3)box(scene,x,h+.9,z,w*.66,1.8,d*.76,0x666e65);
   for(let y=2;y<h-0.8;y+=2.5) {
     for(const sign of [-1,1]) {
-      windows.push([x,y,z+sign*(d/2+.035),w*.86,.8,.08]);
-      windows.push([x+sign*(w/2+.035),y,z,.08,.8,d*.86]);
+      for(const bay of [-.32,-.16,0,.16,.32]){
+        windows.push([x+bay*w,y,z+sign*(d/2+.045),w*.124,1.15,.09]);
+        windows.push([x+sign*(w/2+.045),y,z+bay*d,.09,1.15,d*.124]);
+      }
     }
   }
 }
@@ -192,6 +201,7 @@ windows.forEach(([x,y,z,w,h,d],index)=>{
   glass.setMatrixAt(index,dummy.matrix);
 });
 scene.add(glass);
+dressStreets(scene,roads,layout);
 
 function actorShape(radius) {
   return new C.Sphere(radius);
@@ -1999,6 +2009,8 @@ const resolutionCaps={"low":0.6,"medium":0.8,"performance":1,"high":1.25,"detail
 function resize(){
   const cap=resolutionCaps[$('graphics').value]??resolutionCaps.detail;
   renderer.setPixelRatio(Math.min(cap,devicePixelRatio*(cap<1?cap:1)));
+  renderer.shadowMap.enabled=cap>=1.25;
+  asphalt.needsUpdate=true;
   renderer.setSize(innerWidth,innerHeight,false);
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
@@ -2044,6 +2056,11 @@ function frame(time){
   scene.fog.far=weather()==='Fog'?120:weather()==='Rain'?185:255;
   $('weather-fx').hidden=weather()!=='Rain'||Boolean(indoors);
   sun.intensity=daylight*2.6;
+  asphalt.roughness=weather()==='Rain'?.48:.88;
+  if(renderer.shadowMap.enabled){
+    sun.target.position.set(p.x,0,p.z);
+    sun.position.set(p.x-39,70,p.z+28);
+  }
   windowMaterial.emissive.setHex(daylight<.45?0x9d632a:0x121b20);
   lamps[0].material.emissiveIntensity=1+4*(1-daylight);
   const inDriverSeat=isRoadCar(active)&&!transfer;
@@ -2056,6 +2073,7 @@ function frame(time){
   avatar.rotation.x=T.MathUtils.lerp(avatar.rotation.x,swimming?.91:0,1-Math.exp(-dt*9));
   if(swimming)companion.visible=false;
   weaponMesh.visible=Boolean(equipped)&&!active&&!transfer;
+  if(renderer.shadowMap.enabled&&avatar.visible)avatar.traverse(part=>{if(part.isMesh)part.castShadow=true;});
   if(avatar.visible)renderHuman(avatar,dt,{aim:Boolean(equipped)&&!swimming&&!transfer&&!active,seated:inDriverSeat||Boolean(transferPose?.seated),swimming,air:player.position.y>.8,talking:!$('conversation').hidden});
   for(const person of [companion,remoteAvatar,patient,staff,...locals.map(local=>local.model),...patrol.map(unit=>unit.mesh)]){
     if(person.visible&&Math.hypot(person.position.x-p.x,person.position.z-p.z)<55)renderHuman(person,dt);
@@ -2077,6 +2095,7 @@ function frame(time){
       if(car.rider.visible)renderHuman(car.rider,dt,{seated:true});
     }
     animateRoadCar(car.mesh,car.speed,car.steer,playing?dt:0);
+    if(renderer.shadowMap.enabled&&car===active)car.mesh.traverse(part=>{if(part.isMesh)part.castShadow=true;});
     for(const {fork,wheel,rim,front} of car.wheels||[]){
       if(front)fork.rotation.y=-car.steer*.33;
       if(playing){wheel.rotateY(-car.speed*dt/car.wheelRadius);rim.quaternion.copy(wheel.quaternion);}
@@ -2168,6 +2187,15 @@ function frame(time){
   requestAnimationFrame(frame);
 }
 if(renderer){
+  renderer.toneMapping=T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.24;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  sun.castShadow=true;
+  sun.shadow.mapSize.set(1024,1024);
+  Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:10,far:140});
+  sun.shadow.bias=-.00016;
+  sun.shadow.normalBias=.12;
+  scene.add(sun.target);
   const reflection=new T.PMREMGenerator(renderer);
   const environment=new RoomEnvironment();
   scene.environment=reflection.fromScene(environment,.025).texture;
