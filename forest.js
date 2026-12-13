@@ -94,7 +94,7 @@ export function createForest(scene,solid,body,C,sign,obstacles){
   piece(scene,0x8c8069,201,.032,-66,13,.028,17);
   for(let x=153;x<338;x+=9)piece(scene,0xe1c283,x,.052,-80,3,.018,.13);
   sign('FERNWILD SAFARI',159,4.6,-76,-Math.PI/2,12.5);
-  sign('VISITOR CENTER',201,3.5,-64.73,Math.PI,11);
+  const fascia=sign('VISITOR CENTER',201,3.5,-64.73,Math.PI,11);
   for(const x of [195.1,206.9]){
     solid(x,1.53,-65,9.8,3.06,.42,0x76634d);
     piece(scene,0x324d53,x,1.61,-65.23,4.2,1.36,.065);
@@ -121,6 +121,7 @@ export function createForest(scene,solid,body,C,sign,obstacles){
     if(open&&Math.abs(p.x-201)<1.18&&Math.abs(p.z-z)<.67)return;
     open=!open;
   }
+  const inside=p=>p.x>190&&p.x<212&&p.z>-65&&p.z<-48;
   function doorFrame(p,dt){
     angle=T.MathUtils.lerp(angle,open?1.48:0,1-Math.exp(-dt*8));
     const place=(mesh,r,offset)=>{
@@ -134,7 +135,7 @@ export function createForest(scene,solid,body,C,sign,obstacles){
     collider.position.copy(panel.position);
     collider.quaternion.setFromEuler(0,-angle,0);
     collider.aabbNeedsUpdate=true;
-    roof.visible=!(p.x>190&&p.x<212&&p.z>-65&&p.z<-48);
+    roof.visible=fascia.visible=!inside(p);
   }
   const treePositions=[];
   let seed=127;
@@ -209,5 +210,5 @@ export function createForest(scene,solid,body,C,sign,obstacles){
       .find(({root})=>Math.hypot(p.x-root.position.x,p.z-root.position.z)<18&&
         cameraClear(ray,origin,target.set(root.position.x,1.45,root.position.z),obstacles));
   }
-  return {tick,doorNear,toggleDoor,doorOpen:()=>open,observe,desk,animals};
+  return {tick,inside,doorNear,toggleDoor,doorOpen:()=>open,observe,desk,animals};
 }

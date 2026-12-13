@@ -118,6 +118,7 @@ function sign(text,x,y,z,rotation,width=13) {
   signMesh.position.set(x,y,z);
   signMesh.rotation.y=rotation;
   scene.add(signMesh);
+  return signMesh;
 }
 function landmark(venue) {
   const {x,z,doorZ,kind,color,name}=venue;
@@ -1991,7 +1992,7 @@ function frame(time){
     eye.set(p.x,(active?1.65:1.7)+jumpHeight,p.z);
     focus.set(p.x+Math.sin(orbit)*15,eye.y+(pitch-.42)*8,p.z+Math.cos(orbit)*15);
   }else{
-    const reach=faceView?(active?7:2.7):view===1?14:active?9.5:6.5;
+    const reach=faceView?(active?7:2.7):safari.inside(p)?3.4:view===1?14:active?9.5:6.5;
     if(faceView){
       const heading=(active?.heading??facing)+.12;
       delta.set(Math.sin(heading),.12,Math.cos(heading)).normalize();
