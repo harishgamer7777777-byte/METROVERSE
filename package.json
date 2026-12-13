@@ -1,0 +1,16 @@
+{
+  "name": "metroverse",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "three": "0.179.1",
+    "cannon-es": "0.20.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.1"
+  }
+}
