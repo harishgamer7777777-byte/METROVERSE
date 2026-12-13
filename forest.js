@@ -1,18 +1,23 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export const forest={west:148,east:342,north:-141,south:-33};
+export const forest={west:148,east:485,north:-141,south:-33};
 export const forestLocations=[
   {name:'East Safari Gate',x:151,z:-80},
   {name:'Fernwild Visitor Center',x:201,z:-69},
   {name:'Sauropod Glade',x:253,z:-104},
   {name:'Horns Meadow',x:285,z:-61},
-  {name:'Rex Ridge',x:317,z:-105}
+  {name:'Rex Ridge',x:317,z:-105},
+  {name:'Fernwild Hill Lookout',x:432,z:-80},
+  {name:'Crestwood Hollow',x:442,z:-110},
+  {name:'Stegosaur Basin',x:410,z:-53}
 ];
 export const safariSpecies=[
   {name:'Apatosaurus',model:'Apatosaurus',x:252,z:-104,height:4.2,color:0x78945f,info:'A long-necked herbivore from the Late Jurassic.'},
   {name:'Triceratops',model:'Triceratops',x:284,z:-63,height:2.5,color:0xad865d,info:'A horned herbivore from the Late Cretaceous.'},
-  {name:'Tyrannosaurus',model:'Trex',x:316,z:-104,height:4.3,color:0x9d7654,info:'A large theropod from the Late Cretaceous.'}
+  {name:'Tyrannosaurus',model:'Trex',x:316,z:-104,height:4.3,color:0x9d7654,info:'A large theropod from the Late Cretaceous.'},
+  {name:'Stegosaurus',model:'Stegosaurus',x:412,z:-54,height:3.1,color:0x988367,info:'A plated herbivore from the Late Jurassic.'},
+  {name:'Parasaurolophus',model:'Parasaurolophus',x:443,z:-110,height:3.65,color:0xa88358,info:'A crested hadrosaur from the Late Cretaceous.'}
 ];
 export const inForest=(x,z)=>x>=forest.west&&x<=forest.east&&z>=forest.north&&z<=forest.south;
 const revision='9e12c244ad281d644b94e01f23c07bc0f4b46709';
@@ -53,7 +58,8 @@ function tube(points){
 }
 function fallback(root,spec){
   const long=spec.model==='Apatosaurus',horned=spec.model==='Triceratops';
-  const tall=long?1.5:horned?1.17:1.64;
+  const plated=spec.model==='Stegosaurus';
+  const tall=long?1.5:horned||plated?1.17:1.64;
   const spine=[
     [0,tall,-3.1,.022,.023],[0,tall+.04,-1.85,.14,.15],[0,tall+.03,-.95,.52,.48],
     [0,tall+.07,-.22,.67,.65],[0,tall,.48,.59,.56],
@@ -69,8 +75,9 @@ function fallback(root,spec){
       mesh(root,tube([[side*.31,h-.03,1.72,.11,.11],[side*.43,h+.37,1.96,.083,.085],[side*.51,h+.54,2.32,.005,.005]]),0xd1b991,0,0,0);
     }
   }
+  if(plated)for(let i=0;i<6;i++)mesh(root,tube([[0,tall+.48,-1.6+i*.39,.14,.23],[0,tall+.96,-1.48+i*.39,.018,.05]]),0xaa6f40,0,0,0);
   const legs=[];
-  for(const side of [-1,1])for(const za of horned||long?[-.69,.69]:[-.6]){
+  for(const side of [-1,1])for(const za of horned||long||plated?[-.69,.69]:[-.6]){
     const group=new T.Group();
     group.position.set(side*.42,tall-.16,za);
     root.add(group);
@@ -86,13 +93,20 @@ function cameraClear(ray,from,to,objects){
   return !ray.intersectObjects(objects,false).length;
 }
 export function createForest(scene,solid,body,C,sign,obstacles){
-  solid(245,-.45,-87,196,.9,109,0x5b7048);
-  for(const z of [forest.north,forest.south])solid(245,1,z,196,2,.8,0x485b43);
+  solid(316.5,-.45,-87,337,.9,109,0x5b7048);
+  for(const z of [forest.north,forest.south])solid(316.5,1,z,337,2,.8,0x485b43);
   solid(forest.east,1,-87,.75,2,109,0x485b43);
   for(const [z,length] of [[-113,56],[-49,32]])solid(150,1,z,.75,2,length,0x506246);
-  piece(scene,0x797461,246,.026,-80,192,.035,12.5);
+  piece(scene,0x797461,315.5,.026,-80,331,.035,12.5);
+  const ramp=piece(scene,0x778067,407,2.38,-80,33,1,11);
+  ramp.rotation.z=.171;
+  const rampBody=body(407,2.38,-80,new C.Box(new C.Vec3(16.5,.5,5.5)));
+  rampBody.quaternion.setFromEuler(0,0,.171);
+  rampBody.aabbNeedsUpdate=true;
+  sign('HILL LOOKOUT',433,7,-85,0,7);
+  solid(435,2.55,-80,23,5.1,12,0x59694f);
   piece(scene,0x8c8069,201,.032,-66,13,.028,17);
-  for(let x=153;x<338;x+=9)piece(scene,0xe1c283,x,.052,-80,3,.018,.13);
+  for(let x=153;x<478;x+=9)piece(scene,0xe1c283,x,.052,-80,3,.018,.13);
   sign('FERNWILD SAFARI',159,4.6,-76,-Math.PI/2,12.5);
   const fascia=sign('VISITOR CENTER',201,3.5,-64.73,Math.PI,11);
   for(const x of [195.1,206.9]){
@@ -140,8 +154,8 @@ export function createForest(scene,solid,body,C,sign,obstacles){
   const treePositions=[];
   let seed=127;
   const random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
-  for(let i=0;i<530;i++){
-    const x=153+random()*184,z=-138+random()*102;
+  for(let i=0;i<760;i++){
+    const x=153+random()*326,z=-138+random()*102;
     const clear=forestLocations.some(location=>Math.hypot(location.x-x,location.z-z)<12.5);
     if(clear||Math.abs(z+80)<9.6||(x>187&&x<215&&z>-75&&z<-45))continue;
     treePositions.push([x,z,4+random()*6]);

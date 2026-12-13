@@ -393,6 +393,7 @@ function addLocal(x,z,index,home=null,radius=0,line){
 }
 for(const [index,block] of layout.entries()){
   addLocal(block.x,block.z,index,null,11.65,streetLines[index%streetLines.length]);
+  if(index%2===0)addLocal(block.x,block.z,index+13,null,11.2,streetLines[(index+1)%streetLines.length]);
 }
 addLocal(-4.8,10,2,null,0,streetLines[1]);
 addLocal(5.1,16,5,null,0,streetLines[0]);
@@ -1073,12 +1074,12 @@ function drawMap(){
   minimap.fillStyle='#365941';
   minimap.fillRect(mx(forest.west),mz(forest.north),(forest.east-forest.west)*scale,(forest.south-forest.north)*scale);
   minimap.fillStyle='#a69370';
-  minimap.fillRect(mx(forest.west),mz(-85),190*scale,12.5*scale);
+  minimap.fillRect(mx(forest.west),mz(-85),(forest.east-forest.west)*scale,12.5*scale);
   for(const {root} of safari.animals){
     if(root.visible)minimap.fillRect(mx(root.position.x)-2,mz(root.position.z)-2,4,4);
   }
   minimap.fillStyle='#276a80';
-  minimap.fillRect(mx(coast.west),mz(coast.north),102*scale,86*scale);
+  minimap.fillRect(mx(coast.west),mz(coast.north),(coast.edge-coast.west)*scale,86*scale);
   minimap.fillStyle='#b59d75';
   minimap.fillRect(mx(-250),mz(38),100*scale,86*scale);
   minimap.fillStyle='#dcc5a0';
@@ -1195,28 +1196,28 @@ function drawRoute(ctx,p,target,mapX,mapZ){
   ctx.stroke();
 }
 function drawOverview(){
-  const mapX=value=>180+value*.485,mapZ=value=>180+value*1.02;
+  const mapX=value=>203+value*.315,mapZ=value=>180+value*1.02;
   overview.fillStyle='#142233';
   overview.fillRect(0,0,360,360);
   overview.fillStyle='#324f36';
-  overview.fillRect(mapX(forest.west),mapZ(forest.north),(forest.east-forest.west)*.485,(forest.south-forest.north)*1.02);
+  overview.fillRect(mapX(forest.west),mapZ(forest.north),(forest.east-forest.west)*.315,(forest.south-forest.north)*1.02);
   overview.fillStyle='#8a8067';
-  overview.fillRect(mapX(forest.west),mapZ(-85),190*.485,12.5*1.02);
+  overview.fillRect(mapX(forest.west),mapZ(-85),(forest.east-forest.west)*.315,12.5*1.02);
   overview.fillStyle='#275b70';
-  overview.fillRect(mapX(coast.west),mapZ(coast.north),102*.485,86*1.02);
+  overview.fillRect(mapX(coast.west),mapZ(coast.north),(coast.edge-coast.west)*.315,86*1.02);
   overview.fillStyle='#a38d68';
-  overview.fillRect(mapX(-250),mapZ(38),100*.485,86*1.02);
+  overview.fillRect(mapX(-250),mapZ(38),100*.315,86*1.02);
   overview.fillStyle='#d0b28d';
-  overview.fillRect(mapX(-282),mapZ(76),32*.485,8*1.02);
+  overview.fillRect(mapX(-282),mapZ(76),32*.315,8*1.02);
   for(const road of roads){
     overview.fillStyle='#36526a';
-    overview.fillRect(mapX(road-6.5),mapZ(-150),6.3,306);
-    overview.fillRect(mapX(-150),mapZ(road-6.5),145.5,13.3);
+    overview.fillRect(mapX(road-6.5),mapZ(-150),4.1,306);
+    overview.fillRect(mapX(-150),mapZ(road-6.5),94.5,13.3);
   }
-  overview.fillRect(mapX(-233),mapZ(75),40.25,10.2);
+  overview.fillRect(mapX(-233),mapZ(75),26.15,10.2);
   for(const block of layout){
     overview.fillStyle=block.park?'#356653':'#455e76';
-    overview.fillRect(mapX(block.x-12),mapZ(block.z-12),11.64,24.5);
+    overview.fillRect(mapX(block.x-12),mapZ(block.z-12),7.56,24.5);
   }
   const dot=(x,z,r,color)=>{
     overview.fillStyle=color;
@@ -1274,7 +1275,7 @@ const relayHome=venues.find(venue=>venue.owner===0);
 const stages={
   towerPickup:{target:towerStops.lobby,detail:'Enter Harborline Tower and collect a parcel at reception.',action:'Collect office parcel'},
   towerDelivery:{target:towerStops.office,detail:'Take the lift to floor 1 and deliver the parcel at the office desk.',action:'Deliver office parcel'},
-  safariObserve:{target:{x:252,z:-104},detail:'Approach each of the three dinosaurs on foot and press F when Observe appears.'},
+  safariObserve:{target:{x:252,z:-104},detail:'Approach each of the five dinosaurs on foot and press F when Observe appears.'},
   safariReport:{target:{x:201,z:-53.65},detail:'Return to the research desk inside Fernwild Visitor Center.',action:'File safari report'},
   buoyOut:{target:{x:-317,z:57},detail:'Board a watercraft at Sable Marina, then reach the outer buoy.'},
   buoyTurn:{target:{x:-322,z:104},detail:'Round the southern buoy on your boat.'},
@@ -1466,7 +1467,9 @@ function sayCombat(message){
   combatNotice=message;
   noticeClock=2.8;
 }
+let policeDelay=0;
 function raiseHeat(amount){
+  if(!wanted)policeDelay=9;
   wanted=Math.min(6,wanted+amount);
   heat=22+wanted*5;
 }
@@ -1600,6 +1603,7 @@ function tickPoliceBolts(dt){
 }
 function clearPatrol(){
   wanted=0;
+  policeDelay=0;
   heat=0;
   for(const bolt of policeBolts)stopBolt(bolt);
   for(const unit of patrol){unit.mesh.visible=false;unit.returnAt=0;}
@@ -1634,6 +1638,7 @@ function updatePatrol(dt){
     trace.line.material.opacity=trace.life/.15;
   }
   if(!wanted)return;
+  if(policeDelay>0){policeDelay=Math.max(0,policeDelay-dt);return;}
   heat-=dt;
   if(heat<=0){
     clearPatrol();
@@ -1677,7 +1682,7 @@ function showCombatHud(){
   $('fire').hidden=!equipped||Boolean(active);
   $('reticle').hidden=!visible||!equipped||Boolean(active);
   const cruisers=policeCars.filter(unit=>unit.model.visible).length;
-  $('wanted').textContent=(wanted?'Wanted '+wanted+' / 6 · '+Math.ceil(heat)+' s · Health ' +Math.ceil(health)+'%'+(cruisers?' · Patrol cars '+cruisers:''):'')+
+  $('wanted').textContent=policeDelay>0?'Police responding in '+Math.ceil(policeDelay)+' s · Wanted '+wanted+' / 6':(wanted?'Wanted '+wanted+' / 6 · '+Math.ceil(heat)+' s · Health ' +Math.ceil(health)+'%'+(cruisers?' · Patrol cars '+cruisers:''):'')+
     (noticeClock?(wanted?' · ':'')+combatNotice:'');
 }
 const garage=$('garage');
@@ -2032,7 +2037,7 @@ const policeCars=Array.from({length:2},(_,index)=>{
 });
 function updateCruisers(dt){
   const p=position(),target=closestRoadNode(p);
-  const count=!indoors&&!race&&cityPatrolZone(p)?wanted>=4?2:wanted>=2?1:0:0;
+  const count=!indoors&&!race&&!policeDelay&&cityPatrolZone(p)?wanted>=4?2:wanted>=2?1:0:0;
   for(const [i,unit] of policeCars.entries()){
     if(i>=count){
       if(unit.model.visible){world.removeBody(unit.physics);unit.model.visible=false;}
@@ -2107,7 +2112,7 @@ function frame(time){
   updateLocals(playing?dt:0);
   updateTeam(playing?dt:0);
   if(!playing)home.tick(0,position());
-  renderCoast(sea,time/1000);
+  renderCoast(sea,time/1000,position());
   safari.tick(playing?dt:0,position());
   for(const boat of sea.boats){
     boat.rider.visible=boat===active&&view!==3;

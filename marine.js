@@ -1,11 +1,13 @@
 import * as T from 'three';
 
-export const coast={edge:-250,west:-352,north:38,south:124};
+export const coast={edge:-250,west:-620,north:38,south:124};
 export const coastalLocations=[
   {name:'West Causeway',x:-150,z:80},
   {name:'Sable Beach',x:-239,z:66},
   {name:'Sable Marina',x:-271,z:80},
-  {name:'Outer Buoy',x:-317,z:57}
+  {name:'Outer Buoy',x:-317,z:57},
+  {name:'Whale Passage',x:-490,z:68},
+  {name:'Pelagic Shoals',x:-552,z:104}
 ];
 export function isCoastal(x,z){
   return x>=coast.west&&x<=-148&&z>=coast.north&&z<=coast.south;
@@ -86,17 +88,76 @@ function boatShape(scene,personal,color){
   scene.add(model);
   return {model,wake};
 }
+function seaLife(scene){
+  const whales=[[-485,65],[-553,104]].map(([x,z],i)=>{
+    const root=new T.Group(),tail=new T.Group();
+    scene.add(root);
+    const skin=i?0x526779:0x39596c;
+    mesh(root,ovalGeo,skin,0,-.3,.75,1.27,.77,3.95);
+    mesh(root,ovalGeo,0xb1c3c4,0,-.72,1.06,.91,.43,2.54);
+    mesh(root,ovalGeo,skin,0,-.43,-2.88,.58,.35,2.03);
+    mesh(root,ovalGeo,skin,0,.19,-2.14,.16,.46,.58).rotation.x=-.5;
+    for(const side of [-1,1]){
+      mesh(root,ovalGeo,skin,side*1.21,-.45,.73,1.34,.13,.49).rotation.y=side*.36;
+      mesh(root,ovalGeo,0x172937,side*.99,-.06,2.79,.055,.055,.07);
+    }
+    tail.position.set(0,-.35,-4.12);
+    root.add(tail);
+    for(const side of [-1,1])mesh(tail,ovalGeo,skin,side*.71,0,-.72,1.13,.15,.53).rotation.y=-side*.26;
+    const spray=new T.Points(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(
+      Array.from({length:24},(_,j)=>[Math.sin(j*2)*j*.025,j*.12,2+Math.cos(j*3)*j*.021]).flat(),3)),
+      new T.PointsMaterial({color:0xd9f9f9,size:.115,transparent:true,opacity:.68,depthWrite:false}));
+    root.add(spray);
+    return {root,tail,spray,x,z,i};
+  });
+  const bodies=new T.InstancedMesh(ovalGeo, new T.MeshStandardMaterial({color:0x9bdbcc,roughness:.43}),60);
+  const tails=new T.InstancedMesh(new T.ConeGeometry(.15,.28,5),new T.MeshStandardMaterial({color:0x4b9697}),60);
+  bodies.frustumCulled=tails.frustumCulled=false;
+  scene.add(bodies,tails);
+  const dummy=new T.Object3D();
+  return (time,p)=>{
+    for(const whale of whales){
+      const {root,tail,spray,x,z,i}=whale;
+      root.visible=Math.hypot(p.x-x,p.z-z)<130;
+      if(!root.visible)continue;
+      const a=time*.11+i*2.7;
+      const surface=Math.sin(time*.42+i*1.7);
+      root.position.set(x+Math.cos(a)*16,-.53+surface*.62,z+Math.sin(a)*7);
+      root.rotation.y=Math.atan2(-Math.sin(a)*16,Math.cos(a)*7);
+      root.rotation.x=.08*Math.sin(time*.81+i);
+      tail.rotation.x=Math.sin(time*2+i)*.34;
+      spray.visible=surface>.86;
+      spray.material.opacity=Math.max(0,(surface-.84)*3.8);
+    }
+    const schools=[[-419,53],[-510,92],[-573,107]];
+    bodies.visible=tails.visible=schools.some(([x,z])=>Math.hypot(p.x-x,p.z-z)<105);
+    if(!bodies.visible)return;
+    for(let i=0;i<60;i++){
+      const [x,z]=schools[Math.floor(i/20)],a=time*.57+i*.46,r=2.5+(i%5)*.83;
+      const heading=-a;
+      dummy.position.set(x+Math.cos(a)*r,-.19+Math.sin(time*2+i)*.067,z+Math.sin(a)*r*.72);
+      dummy.rotation.set(0,heading,0);
+      dummy.scale.set(.11,.09,.31);
+      dummy.updateMatrix();bodies.setMatrixAt(i,dummy.matrix);
+      dummy.position.x-=Math.sin(heading)*.31;
+      dummy.position.z-=Math.cos(heading)*.31;
+      dummy.rotation.x=Math.PI/2;dummy.scale.setScalar(.8);
+      dummy.updateMatrix();tails.setMatrixAt(i,dummy.matrix);
+    }
+    bodies.instanceMatrix.needsUpdate=tails.instanceMatrix.needsUpdate=true;
+  };
+}
 export function buildCoast(scene,solid,body,physicsLib,sign){
   solid(-201,-.33,81,102,.66,86,0xe1c49b);
-  solid(-324,-3.28,81,148,.6,86,0x528f92);
+  solid(-435,-5.3,81,370,.6,86,0x528f92);
   solid(-255,.05,80,54,.21,8,0x947562);
   for(let x=-280;x<=-231;x+=4){
     mesh(scene,boxGeo,0xbc9d83,x,.173,80,.06,.012,7.9);
   }
   mesh(scene,boxGeo,0x394a52,-192,.015,80,83,.025,10.5);
   for(let x=-230;x<-151;x+=5)mesh(scene,boxGeo,0xf0ce83,x,.031,80,2.5,.012,.13);
-  solid(-352,.3,81,1,5,87,0x2c6170).visible=false;
-  for(const z of [37.5,124.5])solid(-251,.3,z,205,4,1,0x516d71).visible=false;
+  solid(-620,.3,81,1,8,87,0x2c6170).visible=false;
+  for(const z of [37.5,124.5])solid(-385,.3,z,475,8,1,0x516d71).visible=false;
   for(const z of [52,108]){
     solid(-152,.7,z,1,1.4,39,0x74837c);
     for(let i=0;i<9;i++)palm(scene,-166-i*9,z+(i%2)*6,i*.73);
@@ -126,11 +187,11 @@ export function buildCoast(scene,solid,body,physicsLib,sign){
   ctx.putImageData(pixels,0,0);
   const normal=new T.CanvasTexture(texCanvas);
   normal.wrapS=normal.wrapT=T.RepeatWrapping;
-  normal.repeat.set(11,8);
-  const material=new T.MeshStandardMaterial({color:0x2e8c99,roughness:.47,metalness:.18,normalMap:normal,normalScale:new T.Vector2(.38,.38),transparent:true,opacity:.91,side:T.DoubleSide});
-  const surface=new T.Mesh(new T.PlaneGeometry(105,86),material);
+  normal.repeat.set(35,8);
+  const material=new T.MeshStandardMaterial({color:0x2e8c99,roughness:.47,metalness:.18,normalMap:normal,normalScale:new T.Vector2(.38,.38),transparent:true,opacity:.83,side:T.DoubleSide});
+  const surface=new T.Mesh(new T.PlaneGeometry(371,86),material);
   surface.rotation.x=-Math.PI/2;
-  surface.position.set(-301.5,-.12,81);
+  surface.position.set(-435,-.12,81);
   scene.add(surface);
   const boats=[{name:'Marina Runabout',personal:false,color:0xf0ac59,x:-271,z:86,top:18,accel:7},
     {name:'Harbor Jet Ski',personal:true,color:0x66dcce,x:-277,z:74,top:24,accel:11,homeHeading:Math.PI}].map(spec=>{
@@ -143,7 +204,7 @@ export function buildCoast(scene,solid,body,physicsLib,sign){
     physics.quaternion.setFromEuler(0,heading,0);
     return {...spec,mesh:model,wake,physics,boat:true,speed:0,heading,condition:100,rest:0,airborne:false};
   });
-  return {boats,water:normal};
+  return {boats,water:normal,animateWildlife:seaLife(scene)};
 }
 export function steerBoat(boat,forward,right,brake,dt){
   const p=boat.physics.position;
@@ -159,7 +220,8 @@ export function steerBoat(boat,forward,right,brake,dt){
   boat.physics.aabbNeedsUpdate=true;
   return turn;
 }
-export function renderCoast(zone,time){
+export function renderCoast(zone,time,p){
+  zone.animateWildlife(time,p);
   zone.water.offset.set(time*.034,time*.022);
   for(const [i,boat] of zone.boats.entries()){
     const p=boat.physics.position;

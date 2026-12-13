@@ -80,6 +80,12 @@ Follow Harborline Tower on the map. Press E at the glass entrance. Walk onto the
 
 Find HPX House & Garage on the map. Press E at the house door or F near the garage shutter. Park a road car in the marked bay, hold Space to stop, and press F to save it. The parked vehicle is restored on your next visit on the same browser and address. The bedroom provides a rest-and-save action. The garage stores one road car.
 
+## Offshore wildlife and Fernwild extension
+
+Sable waters now reach west to Whale Passage and Pelagic Shoals, with surfacing whales and schools of fish. Fernwild extends to a driveable hill lookout, Stegosaur Basin and Crestwood Hollow. The safari survey now covers five dinosaur species. Stegosaurus and Parasaurolophus use the same pinned Quaternius packs and original fallback arrangement as the already credited animals.
+
+A new fictional wanted incident starts with a nine-second response countdown. Existing active pursuits continue when a player causes another incident.
+
 ## Development checklist
 
 Complete denotes a playable baseline for the named subsystem. Partial denotes an implemented subset of the full design brief.
@@ -98,7 +104,7 @@ Complete denotes a playable baseline for the named subsystem. Partial denotes an
 | 10 | Roads | Partial | Lanes, sidewalks, lights, barriers and connected grid. Signal control and crossings pending. |
 | 11 | Traffic | Partial | Moving outer-road vehicles with obstacle yielding. Interior routes and schedules pending. |
 | 12 | Pedestrians | Partial | Sidewalk travel, residents and dialogue. Daily schedules and deeper behaviors pending. |
-| 13 | Wildlife | Partial | Two animated foxes at Cedar Park and three observable species at Fernwild. Expanded habitats and AI pending. |
+| 13 | Wildlife | Partial | Two animated foxes at Cedar Park and five observable species at Fernwild. Expanded habitats and AI pending. |
 | 14 | Wanted system | Partial | Six wanted levels, armed patrols, road-grid pursuit cars, cooldown and defeat. Larger response fleet and roadblocks pending. |
 | 15 | Combat | Partial | Fictional blasters, aim, keyboard and mouse fire, health and respawn. Ammo, armor and binding editor pending. |
 | 16 | Stunts | Partial | Physical ramps and saved airtime. Replay and specialized courses pending. |
