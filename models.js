@@ -115,13 +115,14 @@ export function renderHuman(actor,dt,pose={}){
   const target=(object,key,value)=>object.rotation[key]=T.MathUtils.lerp(object.rotation[key],value,blend);
   for(const [i,leg] of model.legs.entries()){
     const stride=old[3+i].rotation.x;
+    const swimBeat=pose.swimming?Math.sin(model.clock*5+i*Math.PI):0;
     const lift=pose.air?.48:0;
-    target(leg.hip,'x',pose.seated?-1.12:pose.air?-.26:stride*.7);
+    target(leg.hip,'x',pose.swimming?swimBeat*.23:pose.seated?-1.12:pose.air?-.26:stride*.7);
     target(leg.knee,'x',pose.seated?1.08:Math.max(0,stride)*.79+lift);
     const arm=model.arms[i];
     arm.upper.material=shirt;
-    target(arm.shoulder,'x',pose.aim||pose.seated?-1.13:-stride*.55);
-    target(arm.elbow,'x',pose.aim?-.28:pose.seated?-.57:-.09-Math.abs(stride)*.31);
+    target(arm.shoulder,'x',pose.swimming?-1.12+swimBeat*.86:pose.aim||pose.seated?-1.13:-stride*.55);
+    target(arm.elbow,'x',pose.swimming?-.47:pose.aim?-.28:pose.seated?-.57:-.09-Math.abs(stride)*.31);
   }
   model.rig.position.y=pose.seated?.12:-.06+Math.sin(model.clock*2.3)*.008;
   target(model.head,'y',pose.aim?0:Math.sin(model.clock*.71)*.09);

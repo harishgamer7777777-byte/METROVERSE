@@ -28,9 +28,14 @@ An original browser-based open-world game running on Three.js, Cannon-es, and Vi
 
 - `game.js` handles the city simulation, missions, HUD, input, and the existing physics world.
 - `models.js` builds original road-car body lofts and animated humanoid rendering rigs independently of gameplay colliders.
+- `marine.js` builds Sable Coast, water visuals and watercraft movement.
 - `wildlife.js` loads the locally served, skinned fox GLB and advances its walk animation near Cedar Park.
 - `multiplayer.js` manages invite-based two-player WebRTC connections.
 - `index.html` and `style.css` contain the UI and responsive controls.
+
+## Sable Coast
+
+Take West Causeway or set Sable Marina on the map. Walk into the water to swim, or press E by either docked watercraft. WASD steers and Space slows the boat. Start Sable Channel Run from Jobs for a buoy route paying 40 credits.
 
 ## Development checklist
 
@@ -45,7 +50,7 @@ Complete denotes a playable baseline for the named subsystem. Partial denotes an
 | 5 | Vehicle physics | Partial | Acceleration, turning, braking, reverse, traction, condition, stunts, horn and lights. Fuel, suspension rig and drivetrain simulation pending. |
 | 6 | Vehicle categories | Partial | Road cars, bikes, ambulance. Heavy, water and air fleets pending. |
 | 7 | Vehicle spawning | Partial | Safe spawning, search, paint, speed and acceleration labels. Favorites and preview turntable pending. |
-| 8 | World | Partial | Dense city, named districts, park, transit, circuit and venues. Regional geography pending. |
+| 8 | World | Partial | City, Cedar Park, transit, circuit and driveable West Causeway to Sable Coast. Remaining regions pending. |
 | 9 | Buildings and interiors | Partial | Enterable apartments, shops, bank, hospital and police station. Architectural art pass pending. |
 | 10 | Roads | Partial | Lanes, sidewalks, lights, barriers and connected grid. Signal control and crossings pending. |
 | 11 | Traffic | Partial | Moving outer-road vehicles with obstacle yielding. Interior routes and schedules pending. |
@@ -66,7 +71,7 @@ Complete denotes a playable baseline for the named subsystem. Partial denotes an
 | 26 | Properties | Partial | Enterable homes, shops and public buildings. Property purchases and management pending. |
 | 27 | Phone | Partial | Weather, bond, fitness, credits and origin choice. Media and contact apps pending. |
 | 28 | Audio | Partial | Synthesized vehicle horn. Full audio mix, radio and ambient sounds pending. |
-| 29 | Water | Pending | Swimming, diving and drivable watercraft. |
+| 29 | Water | Partial | Swimming, marina boarding, runabout, jet ski, wake rendering and an offshore circuit job. Diving pending. |
 | 30 | Flight | Pending | Aircraft, controls and airfields. |
 | 31 | Environmental detail | Partial | Signs, vegetation, corridors and furnishings. Expanded environmental interactions pending. |
 | 32 | UI | Partial | Responsive HUD, map, garage and graphics preset. Full UI redesign pending. |

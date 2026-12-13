@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { buildCoast, coast, coastalLocations, isCoastal, isWater, steerBoat, renderCoast } from './marine.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createRoadCar, animateRoadCar, renderHuman } from './models.js';
 import { createWildlife } from './wildlife.js';
@@ -47,7 +48,11 @@ const extent = 150;
 box(scene,0,-0.26,0,310,0.5,310,0x283846);
 body(0,-0.5,0,new C.Box(new C.Vec3(155,0.5,155)));
 for (const sign of [-1,1]) {
-  solid(sign*extent,1,0,1,2,301,0x547482);
+  if(sign>0)solid(extent,1,0,1,2,301,0x547482);
+  else {
+    solid(-extent,1,-39,1,2,222,0x547482);
+    solid(-extent,1,119,1,2,62,0x547482);
+  }
   solid(0,1,sign*extent,301,2,1,0x547482);
 }
 let seed=49;
@@ -556,6 +561,8 @@ for(const side of [-1,1]){
   box(ambulance.mesh,side*.967,.99,-.36,.055,.46,.15,0xc24858);
 }
 cars.push(ambulance);
+const sea=buildCoast(scene,solid,body,C,sign);
+const waterHere=()=>!active&&!indoors&&isWater(player.position.x,player.position.z);
 const ramps=[
   {name:'Downtown Stunt Ramp',x:0,z:67,angle:-.26,width:5.7,length:12},
   {name:'West End Stunt Ramp',x:-40,z:-65,angle:.31,width:5.9,length:13},
@@ -707,9 +714,9 @@ const minimap=$('map').getContext('2d');
 function position(){return active?active.physics.position:player.position}
 function distanceTo(x,z,p=position()){return Math.hypot(x-p.x,z-p.z)}
 function nearestCar(){
-  return cars.reduce((best,car)=>{
+  return [...cars,...sea.boats].reduce((best,car)=>{
     const distance=distanceTo(car.physics.position.x,car.physics.position.z);
-    if(distance>=4)return best;
+    if(distance>=(car.boat?6.75:4))return best;
     return !best||distance<distanceTo(best.physics.position.x,best.physics.position.z)?car:best;
   },null);
 }
@@ -722,12 +729,12 @@ function interact(){
       x:physics.position.x+(side?Math.cos(heading)*side*2.1:-Math.sin(heading)*2.65),
       z:physics.position.z+(side?-Math.sin(heading)*side*2.1:-Math.cos(heading)*2.65)
     }));
-    const spot=options.find(({x,z})=>Math.max(Math.abs(x),Math.abs(z))<149 &&
-      obstacles.every(mesh=>Math.abs(x-mesh.position.x)>mesh.scale.x/2+.53 ||
+    const spot=options.find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)) &&
+      obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.22||Math.abs(x-mesh.position.x)>mesh.scale.x/2+.53 ||
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+.53) &&
       cars.every(car=>car===active||Math.hypot(x-car.physics.position.x,z-car.physics.position.z)>2.4));
     if(!spot)return;
-    player.position.set(spot.x,.52,spot.z);
+    player.position.set(spot.x,isWater(spot.x,spot.z)?-.42:.52,spot.z);
     player.velocity.setZero();
     world.addBody(player);
     active.speed=0;
@@ -747,7 +754,8 @@ function reset(){
   retry=false;
   if(active){
     const car=active;
-    car.physics.position.set(3,1.12,10);
+    if(car.boat)car.physics.position.set(car.x,0,car.z);
+    else car.physics.position.set(3,1.12,10);
     car.physics.velocity.setZero();
     car.speed=0;
     car.heading=0;
@@ -905,7 +913,10 @@ function move(dt){
   const forward=Number(nowDown('KeyW','ArrowUp'))-Number(nowDown('KeyS','ArrowDown'));
   const right=Number(nowDown('KeyD','ArrowRight'))-Number(nowDown('KeyA','ArrowLeft'));
   const boost=nowDown('ShiftLeft','ShiftRight')||(Boolean(active)&&nowDown('Space'));
-  if(active){
+  if(active?.boat){
+    orbit+=steerBoat(active,forward,right,boost,dt);
+    world.broadphase.dirty=true;
+  }else if(active){
     const car=active;
     const onGrass=race&&Math.hypot(car.physics.position.x/trackX,(car.physics.position.z-trackZ)/trackDepth)<.73;
     const maxSpeed=onGrass?9:car.top*(.63+.37*car.condition/100);
@@ -923,11 +934,17 @@ function move(dt){
   }else{
     const x=Math.sin(orbit)*forward-Math.cos(orbit)*right;
     const z=Math.cos(orbit)*forward+Math.sin(orbit)*right;
-    const rate=(boost?8+profile().energy*.02+profile().fitness*.12:5.7)/Math.max(1,Math.hypot(x,z));
+    const swimming=waterHere();
+    const rate=(swimming?(boost?4.9:3.65):boost?8+profile().energy*.02+profile().fitness*.12:5.7)/Math.max(1,Math.hypot(x,z));
     const grounded=hasSupport(player,.48);
-    if(jumpQueued&&grounded)player.velocity.y=6.9;
+    if(swimming){
+      const shore=T.MathUtils.smoothstep(player.position.x,coast.edge-4.5,coast.edge);
+      const target=-.57+shore*.97;
+      player.velocity.y=T.MathUtils.clamp((target-player.position.y)*8,-3,4);
+      if(jumpQueued&&shore>.5)player.velocity.y=4;
+    }else if(jumpQueued&&grounded)player.velocity.y=6.9;
     jumpQueued=false;
-    const response=1-Math.exp(-dt*(grounded?25:6));
+    const response=1-Math.exp(-dt*(swimming?7:grounded?25:6));
     player.velocity.x=T.MathUtils.lerp(player.velocity.x,x*rate,response);
     player.velocity.z=T.MathUtils.lerp(player.velocity.z,z*rate,response);
     if(forward||right){
@@ -937,7 +954,14 @@ function move(dt){
     legs.forEach((leg,index)=>{leg.rotation.x=(forward||right)?Math.sin(steps+index*Math.PI)*.58:0});
   }
   world.step(1/120,dt,8);
-  if(active){
+  if(active&&!active.boat){
+    if(isWater(active.physics.position.x,active.physics.position.z)){
+      active.physics.position.x=coast.edge+3;
+      active.physics.position.y=active.rest+.45;
+      active.physics.velocity.setZero();
+      active.speed=0;
+      sayCombat('Road vehicle recovered to shore');
+    }
     updateAir(active,dt);
     const actual=active.physics.velocity.x*Math.sin(active.heading)+active.physics.velocity.z*Math.cos(active.heading);
     if(Math.abs(actual)<Math.abs(active.speed)*.45 && Math.abs(active.speed)>5)active.speed=actual*.55;
@@ -948,6 +972,13 @@ function drawMap(){
   const mx=x=>85+(x-p.x)*scale, mz=z=>85+(z-p.z)*scale;
   minimap.fillStyle='#172635';
   minimap.fillRect(0,0,170,170);
+  minimap.fillStyle='#276a80';
+  minimap.fillRect(mx(coast.west),mz(coast.north),102*scale,86*scale);
+  minimap.fillStyle='#b59d75';
+  minimap.fillRect(mx(-250),mz(38),100*scale,86*scale);
+  minimap.fillStyle='#dcc5a0';
+  minimap.fillRect(mx(-282),mz(76),32*scale,8*scale);
+  for(const boat of sea.boats)minimap.fillRect(mx(boat.physics.position.x)-2,mz(boat.physics.position.z)-2,4,4);
   if(race){
     const drawDot=(x,z,r,color)=>{
       minimap.fillStyle=color;
@@ -1015,6 +1046,7 @@ const locations=[
   ...venues.filter(venue=>venue.owner!==0),
   circuitGate,
   ...ramps,
+  ...coastalLocations,
   {name:'Downtown Spawn',x:0,z:10},
   {name:'North Riverside',x:80,z:-80},
   {name:'East Avenue',x:58,z:0},
@@ -1039,33 +1071,44 @@ $('clear-waypoint').onclick=()=>selectWaypoint(null);
 function drawRoute(ctx,p,target,mapX,mapZ){
   const nearest=value=>roads.reduce((best,road)=>Math.abs(value-road)<Math.abs(value-best)?road:best);
   const startRoad=nearest(p.z),endRoad=nearest(target.z),vertical=nearest(target.x);
+  const route=p.x<-149&&target.x<-149?[[target.x,target.z]]:target.x<-149?
+    [[p.x,startRoad],[-120,startRoad],[-120,80],[-150,80],[-230,80],[target.x,target.z]]:p.x<-149?
+    [[-230,80],[-120,80],[-120,endRoad],[target.x,endRoad],[target.x,target.z]]:
+    [[p.x,startRoad],[vertical,startRoad],[vertical,endRoad],[target.x,endRoad],[target.x,target.z]];
   ctx.beginPath();
   ctx.strokeStyle='#77eec388';
   ctx.lineWidth=2;
   ctx.moveTo(mapX(p.x),mapZ(p.z));
-  for(const [x,z] of [[p.x,startRoad],[vertical,startRoad],[vertical,endRoad],[target.x,endRoad],[target.x,target.z]])ctx.lineTo(mapX(x),mapZ(z));
+  for(const [x,z] of route)ctx.lineTo(mapX(x),mapZ(z));
   ctx.stroke();
 }
 function drawOverview(){
-  const toMap=value=>180+value*1.1;
+  const mapX=value=>246+value*.655,mapZ=value=>180+value*1.02;
   overview.fillStyle='#142233';
   overview.fillRect(0,0,360,360);
+  overview.fillStyle='#275b70';
+  overview.fillRect(mapX(coast.west),mapZ(coast.north),102*.655,86*1.02);
+  overview.fillStyle='#a38d68';
+  overview.fillRect(mapX(-250),mapZ(38),100*.655,86*1.02);
+  overview.fillStyle='#d0b28d';
+  overview.fillRect(mapX(-282),mapZ(76),32*.655,8*1.02);
   for(const road of roads){
     overview.fillStyle='#36526a';
-    overview.fillRect(toMap(road-6.5),15,14,330);
-    overview.fillRect(15,toMap(road-6.5),330,14);
+    overview.fillRect(mapX(road-6.5),mapZ(-150),8.5,306);
+    overview.fillRect(mapX(-150),mapZ(road-6.5),196.5,13.3);
   }
+  overview.fillRect(mapX(-233),mapZ(75),54.4,10.2);
   for(const block of layout){
     overview.fillStyle=block.park?'#356653':'#455e76';
-    overview.fillRect(toMap(block.x-12),toMap(block.z-12),26,26);
+    overview.fillRect(mapX(block.x-12),mapZ(block.z-12),15.8,24.5);
   }
   const dot=(x,z,r,color)=>{
     overview.fillStyle=color;
     overview.beginPath();
-    overview.arc(toMap(x),toMap(z),r,0,Math.PI*2);
+    overview.arc(mapX(x),mapZ(z),r,0,Math.PI*2);
     overview.fill();
   };
-  if(waypoint&&!indoors&&!race)drawRoute(overview,position(),waypoint,toMap,toMap);
+  if(waypoint&&!indoors&&!race)drawRoute(overview,position(),waypoint,mapX,mapZ);
   const target=jobTarget()||objective();
   if(target)dot(target.x,target.z,7,'#ffd475');
   if(!indoors){const p=race?circuitGate:position();dot(p.x,p.z,5,'#fff');}
@@ -1075,7 +1118,7 @@ function drawOverview(){
     overview.textAlign='center';
     overview.textBaseline='middle';
     overview.font='bold 10px system-ui';
-    overview.fillText(String(index+1),toMap(location.x),toMap(location.z));
+    overview.fillText(String(index+1),mapX(location.x),mapZ(location.z));
   });
   overview.fillStyle='#c9d9ed';
   overview.textAlign='left';
@@ -1113,6 +1156,9 @@ const symbols=['Circle','Square','Triangle','Star'];
 const relayGym=venues.find(venue=>venue.kind==='gym');
 const relayHome=venues.find(venue=>venue.owner===0);
 const stages={
+  buoyOut:{target:{x:-317,z:57},detail:'Board a watercraft at Sable Marina, then reach the outer buoy.'},
+  buoyTurn:{target:{x:-322,z:104},detail:'Round the southern buoy on your boat.'},
+  buoyHome:{target:{x:-273,z:89},detail:'Return to the marina approach to finish the delivery.'},
   duoSignal:{target:{x:relayGym.room.x,z:relayGym.room.z+1,room:relayGym},lead:1,detail:'Maya needs to collect the dispatch key at Ironline Gym. Leave Ari near the bank if you want to split up.',action:'Collect dispatch key'},
   duoParcel:{target:{x:bank.room.x,z:bank.room.z+1,room:bank},lead:0,detail:'Claim the sealed relay parcel inside Meridian Bank.',action:'Collect relay parcel'},
   duoHome:{target:{x:relayHome.room.x,z:relayHome.room.z+.3,room:relayHome},together:true,detail:'Regroup and bring both partners inside Ari’s apartment to finish the relay.',action:'Finish Night Relay'},
@@ -1126,7 +1172,7 @@ const stages={
   hospital:{target:{x:hospital.doorX,z:hospital.doorZ},detail:'Exit the ambulance and go through the hospital entrance.'},
   handoff:{target:reception,detail:'Speak to the receptionist to hand over the patient.',action:'Hand over patient'}
 };
-const jobNames={vault:'The Meridian Job',medical:'Emergency Run',duo:'Night Relay'};
+const jobNames={vault:'The Meridian Job',medical:'Emergency Run',duo:'Night Relay',harbor:'Sable Channel Run'};
 function jobTarget(){
   const target=stages[job?.phase]?.target;
   if(job?.phase==='board'&&!active)return ambulance.physics.position;
@@ -1135,7 +1181,7 @@ function jobTarget(){
 }
 function startJob(kind){
   if(race)return;
-  job={kind,phase:kind==='vault'?'bank':kind==='duo'?'duoSignal':'patient',time:0};
+  job={kind,phase:kind==='vault'?'bank':kind==='duo'?'duoSignal':kind==='harbor'?'buoyOut':'patient',time:0};
   if(kind==='duo'&&lead===2){lead=0;syncTeamLook();}
   jobResult='';
   onJobVenue(indoors);
@@ -1170,6 +1216,7 @@ $('open-jobs').onclick=()=>{
 $('start-vault').onclick=()=>startJob('vault');
 $('start-medical').onclick=()=>startJob('medical');
 $('start-duo').onclick=()=>startJob('duo');
+$('start-harbor').onclick=()=>startJob('harbor');
 $('cancel-job').onclick=()=>{endJob('City job ended.');jobMenu.close();};
 function jobAction(){
   const stage=stages[job?.phase];
@@ -1221,6 +1268,12 @@ for(const symbol of symbols){
 function updateJob(dt){
   if(jobNotice>0)jobNotice=Math.max(0,jobNotice-dt);
   if(!job)return;
+  if(job.kind==='harbor'&&active?.boat&&distanceTo(stages[job.phase].target.x,stages[job.phase].target.z)<5){
+    if(job.phase==='buoyOut')job.phase='buoyTurn';
+    else if(job.phase==='buoyTurn')job.phase='buoyHome';
+    else endJob('Sable Channel Run complete · +40 credits.',true);
+    return;
+  }
   if(job.phase==='board'&&active===ambulance){
     job.phase='drive';
     job.time=96;
@@ -1353,7 +1406,7 @@ function traceShot(weapon,shift,trace){
   trace.line.visible=true;
 }
 function fireWeapon(){
-  if(paused||active||race||!equipped||cooldown||mapDialog.open||jobMenu.open||puzzle.open||garage.open)return;
+  if(paused||active||race||waterHere()||!equipped||cooldown||mapDialog.open||jobMenu.open||puzzle.open||garage.open)return;
   const weapon=arsenal[equipped];
   cooldown=weapon.interval;
   const offsets=weapon.spread?[-2,-1,0,1,2]:[0];
@@ -1799,6 +1852,7 @@ function frame(time){
   }
   updateLocals(playing?dt:0);
   updateTeam(playing?dt:0);
+  renderCoast(sea,time/1000);
   updateWildlife(playing?dt:0,position(),indoors||race);
   patient.visible=job?.phase==='patient'||job?.phase==='board';
   parcel.visible=job?.phase==='loot';
@@ -1816,8 +1870,11 @@ function frame(time){
   avatar.visible=!active&&(view!==3||paused||Boolean(equipped));
   avatar.position.set(player.position.x,player.position.y,player.position.z);
   avatar.rotation.y=equipped&&!active?orbit:facing;
+  const swimming=waterHere();
+  avatar.rotation.x=T.MathUtils.lerp(avatar.rotation.x,swimming?.91:0,1-Math.exp(-dt*9));
+  if(swimming)companion.visible=false;
   weaponMesh.visible=Boolean(equipped)&&!active;
-  if(avatar.visible)renderHuman(avatar,dt,{aim:Boolean(equipped),air:player.position.y>.8,talking:!$('conversation').hidden});
+  if(avatar.visible)renderHuman(avatar,dt,{aim:Boolean(equipped)&&!swimming,swimming,air:player.position.y>.8,talking:!$('conversation').hidden});
   for(const person of [companion,remoteAvatar,patient,staff,...locals.map(local=>local.model),...patrol.map(unit=>unit.mesh)]){
     if(person.visible&&Math.hypot(person.position.x-p.x,person.position.z-p.z)<55)renderHuman(person,dt);
   }
@@ -1853,7 +1910,7 @@ function frame(time){
   const faceView=view===2;
   const firstPerson=view===3;
   focus.set(p.x,(active?1.3:faceView?1.55:1.36)+jumpHeight,p.z);
-  if(equipped&&!active){
+  if(equipped&&!active&&!swimming){
     const yawX=Math.sin(orbit),yawZ=Math.cos(orbit);
     const aimY=(.42-pitch)*11-.94;
     focus.set(p.x,1.62+jumpHeight,p.z);
@@ -1892,10 +1949,10 @@ function frame(time){
     }
     $('open-jobs').hidden=Boolean(race);
     const nearby=!active&&nearestCar();
-    $('mode').textContent=active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
-    $('speed').textContent=active?Math.round(Math.abs(active.speed)*3.6)+' km/h':'';
+    $('mode').textContent=active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
+    $('speed').textContent=active?Math.round(Math.abs(active.speed)*(active.boat?1.94384:3.6))+(active.boat?' kn':' km/h'):'';
     $('action').hidden=paused||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby);
-    $('action').textContent=race?'Race again · R':active?.bike?'Dismount · E':active?'Exit car · E':nearby?.bike?'Mount bike · E':'Enter car · E';
+    $('action').textContent=race?'Race again · R':active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Exit car · E':nearby?.bike?'Mount bike · E':'Enter car · E';
     $('boost').textContent=active?'Brake':'Sprint';
     $('jump').hidden=Boolean(active);
     $('condition').hidden=!active||Boolean(race);
