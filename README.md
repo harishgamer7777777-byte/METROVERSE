@@ -1,1 +1,84 @@
 # METROVERSE
+
+**HASHORATECH Gaming**  
+Your City. Your Rules. Your Universe.
+
+[Play the production build](https://metroverse-hashtech-07f6.vercel.app/)
+
+An original browser-based open-world game running on Three.js, Cannon-es, and Vite. The production player opens a URL and needs no game-engine installation.
+
+## Controls
+
+| Action | Input |
+| --- | --- |
+| Move / drive | WASD or arrow keys |
+| Look | Drag |
+| Jump / brake | Space |
+| Sprint | Shift |
+| Enter / exit vehicle | E |
+| Interact / talk | F / G |
+| Fire | X or left mouse button |
+| Weapon selection | 1–4 or Q |
+| Garage / headlights / horn | P or V / L / H |
+| Map / camera | M / C |
+| Lead / partner command / phone | T / Y / I |
+| Pause / reset | Esc / R |
+
+## Architecture
+
+- `game.js` handles the city simulation, missions, HUD, input, and the existing physics world.
+- `models.js` builds original road-car body lofts and animated humanoid rendering rigs independently of gameplay colliders.
+- `wildlife.js` loads the locally served, skinned fox GLB and advances its walk animation near Cedar Park.
+- `multiplayer.js` manages invite-based two-player WebRTC connections.
+- `index.html` and `style.css` contain the UI and responsive controls.
+
+## Development checklist
+
+Complete denotes a playable baseline for the named subsystem. Partial denotes an implemented subset of the full design brief.
+
+| # | System | Status | Current coverage |
+| --- | --- | --- | --- |
+| 1 | Technology | Partial | Three.js, WebGL 2, Cannon-es, PBR, GLB wildlife. WebGPU pending. |
+| 2 | Human bodies | Partial | Original jointed bodies, modeled facial details and blended procedural motion. Skinned humans and full clip catalogue pending. |
+| 3 | Character customization | Partial | Selectable leads, outfits, colors, previews, saved state. |
+| 4 | Road-car models | Partial | Original curved panels, cabin glazing, trim, mirrors, animated wheels, reflective paint. Opening doors and detailed interiors pending. |
+| 5 | Vehicle physics | Partial | Acceleration, turning, braking, reverse, traction, condition, stunts, horn and lights. Fuel, suspension rig and drivetrain simulation pending. |
+| 6 | Vehicle categories | Partial | Road cars, bikes, ambulance. Heavy, water and air fleets pending. |
+| 7 | Vehicle spawning | Partial | Safe spawning, search, paint, speed and acceleration labels. Favorites and preview turntable pending. |
+| 8 | World | Partial | Dense city, named districts, park, transit, circuit and venues. Regional geography pending. |
+| 9 | Buildings and interiors | Partial | Enterable apartments, shops, bank, hospital and police station. Architectural art pass pending. |
+| 10 | Roads | Partial | Lanes, sidewalks, lights, barriers and connected grid. Signal control and crossings pending. |
+| 11 | Traffic | Partial | Moving outer-road vehicles with obstacle yielding. Interior routes and schedules pending. |
+| 12 | Pedestrians | Partial | Sidewalk travel, residents and dialogue. Daily schedules and deeper behaviors pending. |
+| 13 | Wildlife | Partial | Two animated foxes at Cedar Park. Additional species and habitats pending. |
+| 14 | Wanted system | Partial | Six wanted levels, armed patrols, cooldown and defeat. Pursuit fleet and roadblocks pending. |
+| 15 | Combat | Partial | Fictional blasters, aim, keyboard and mouse fire, health and respawn. Ammo, armor and binding editor pending. |
+| 16 | Stunts | Partial | Physical ramps and saved airtime. Replay and specialized courses pending. |
+| 17 | Racing | Partial | Circuit with AI rivals and checkpoint races. Drag, drifting and off-road competitions pending. |
+| 18 | Time | Complete | Day/night cycle and in-game clock. |
+| 19 | Weather | Partial | Forecast, rain, fog and wet-weather grip. Localized storms and surface drying pending. |
+| 20 | Graphics | Partial | PBR paint, environment reflections, lighting and resolution presets. Advanced shadow and texture pass pending. |
+| 21 | Cameras | Complete | Chase, wide, face and first-person modes. |
+| 22 | Map and GPS | Complete | Minimap, destination map, waypoints and grid guidance. |
+| 23 | Story and missions | Partial | Dispatches, race checkpoints, interactive side jobs and Night Relay. Full story and cinematics pending. |
+| 24 | Economy | Partial | Credits earned through jobs and spent on activities and outfits. Broader businesses and ownership pending. |
+| 25 | Customization garage | Partial | Model and paint selection. Mechanical and interior upgrades pending. |
+| 26 | Properties | Partial | Enterable homes, shops and public buildings. Property purchases and management pending. |
+| 27 | Phone | Partial | Weather, bond, fitness, credits and origin choice. Media and contact apps pending. |
+| 28 | Audio | Partial | Synthesized vehicle horn. Full audio mix, radio and ambient sounds pending. |
+| 29 | Water | Pending | Swimming, diving and drivable watercraft. |
+| 30 | Flight | Pending | Aircraft, controls and airfields. |
+| 31 | Environmental detail | Partial | Signs, vegetation, corridors and furnishings. Expanded environmental interactions pending. |
+| 32 | UI | Partial | Responsive HUD, map, garage and graphics preset. Full UI redesign pending. |
+| 33 | Keyboard | Partial | Keyboard and mouse gameplay. Custom binding editor pending. |
+| 34 | Mobile | Partial | Touch movement, vehicle controls, jump, shooting and interactions. Device QA pending. |
+| 35 | Saves | Partial | Local dispatch, campaign, appearance and records. Cloud sync and save slots pending. |
+| 36 | Multiplayer | Partial | Direct two-player invite. Server-backed sessions pending. |
+| 37 | Performance | Partial | Instancing, shared geometry, localized rendering updates and resolution preset. Device profiling pending. |
+| 38 | Asset quality | Partial | Original anatomy and road-car model passes. Remaining geometric assets and environment upgrades pending. |
+| 39 | QA | Ongoing | Production smoke tests per release. Full regression and device matrix pending. |
+| 40 | Deployment | Complete | Dedicated GitHub repository and Vercel production deployment. |
+
+## Asset attribution
+
+The locally hosted [Fox GLB](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox) is from the Khronos glTF Sample Assets collection. Model by PixelMannen, rigging and animation by tomkranis, glTF conversion by AsoboStudio and scurest. The original file is served unmodified. METROVERSE adjusts instance scale and placement in code. See [the upstream model-specific license](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/Fox/LICENSE.md), [Creative Commons Zero](https://creativecommons.org/publicdomain/zero/1.0/) and [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).

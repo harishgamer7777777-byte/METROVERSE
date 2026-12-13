@@ -1,4 +1,7 @@
 import * as T from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createRoadCar, animateRoadCar, renderHuman } from './models.js';
+import { createWildlife } from './wildlife.js';
 import * as C from 'cannon-es';
 import { setupCoop } from './multiplayer.js';
 
@@ -443,19 +446,8 @@ function useVenue(){
 $('venue').onclick=useVenue;
 
 function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
-  const mesh=new T.Group();
+  const mesh=createRoadCar(color,variant);
   scene.add(mesh);
-  box(mesh,0,.49,0,2.05,.53,3.7,color);
-  box(mesh,0,.93,-.24,1.58,.55,1.81,0x263b50);
-  box(mesh,0,1.24,-.24,1.53,.1,1.73,color);
-  if(variant==='pickup')box(mesh,0,.81,-1.1,1.82,.28,1.25,0x414c56);
-  if(variant==='coupe')box(mesh,0,.9,-1.48,1.86,.11,.38,color);
-  if(variant==='utility')box(mesh,0,1.38,-.14,1.65,.14,1.87,0x303a42);
-  for(const side of [-1,1]) {
-    for(const axle of [-1.14,1.14]) box(mesh,side,.34,axle,.32,.63,.67,0x111820);
-    box(mesh,side*.68,.51,1.86,.45,.16,.07,0xeafaff,0x7794a4);
-    box(mesh,side*.68,.51,-1.86,.45,.16,.07,0xef4b69,0x82162b);
-  }
   if(visualOnly){mesh.visible=false;return {mesh};}
   const physics=body(x,1.12,z,new C.Box(new C.Vec3(1.03,.63,1.86)),920);
   return vehicleDynamics(mesh,physics,heading);
@@ -480,13 +472,16 @@ function makeBike(x,z,model,heading){
   const radius=model.variant==='dirt' ? .39 : .34;
   const tire=new T.CylinderGeometry(radius,radius,.18,12);
   const hub=new T.CylinderGeometry(radius*.55,radius*.55,.19,12);
+  const wheels=[];
   for(const side of [-1,1]){
+    const fork=new T.Group();
+    fork.position.set(0,radius,side*.68);
+    mesh.add(fork);
     const wheel=new T.Mesh(tire,material(0x171d24));
     const rim=new T.Mesh(hub,material(0xb6c5cc));
     wheel.rotation.z=rim.rotation.z=Math.PI/2;
-    wheel.position.set(0,radius,side*.68);
-    rim.position.copy(wheel.position);
-    mesh.add(wheel,rim);
+    fork.add(wheel,rim);
+    wheels.push({fork,wheel,rim,front:side>0});
   }
   box(mesh,0,.6,0,.26,.21,1.16,model.color);
   box(mesh,0,.83,-.23,.36,.13,.56,0x202835);
@@ -506,6 +501,8 @@ function makeBike(x,z,model,heading){
   const bike=vehicleDynamics(mesh,physics,heading,true);
   bike.rider=rider;
   bike.wheelGeometries=[tire,hub];
+  bike.wheels=wheels;
+  bike.wheelRadius=radius;
   return bike;
 }
 const models=[
@@ -547,12 +544,12 @@ function updateTraffic(dt){
     car.model.visible=true;
     car.model.position.set(x,0,z);
     car.model.rotation.y=car.heading;
+    animateRoadCar(car.model,9,0,dt);
     if(car.distance>=length){car.distance-=length;car.leg=(car.leg+1)%4;}
   }
   world.broadphase.dirty=true;
 }
-const ambulance=makeCar(42.8,11,0xeceef1,0);
-box(ambulance.mesh,0,.9,-.22,1.91,.75,2.35,0xeceef1);
+const ambulance=makeCar(42.8,11,0xeceef1,0,false,'van');
 box(ambulance.mesh,0,1.36,.48,1.7,.14,.25,0xe34956,0x76262d);
 for(const side of [-1,1]){
   box(ambulance.mesh,side*.967,.99,-.36,.05,.15,.56,0xc24858);
@@ -666,6 +663,7 @@ function updateRace(dt){
     rival.model.visible=true;
     rival.model.position.set(p.x*lane,0,trackZ+(p.z-trackZ)*lane);
     rival.model.rotation.y=Math.atan2(-Math.sin(angle)*trackX,Math.cos(angle)*trackDepth);
+    animateRoadCar(rival.model,Math.PI*(trackX+trackDepth)/rival.period,0,dt);
   }
 }
 function showRaceHud(){
@@ -805,7 +803,9 @@ window.addEventListener('keydown',event=>{
   if(event.code==='KeyG')talk();
   if(event.code==='KeyQ')cycleWeapon();
   if(/^Digit[1-4]$/.test(event.code))equipWeapon(Number(event.code.at(-1))%4);
-  if(event.code==='KeyV')openGarage();
+  if(event.code==='KeyV'||event.code==='KeyP')openGarage();
+  if(event.code==='KeyL')toggleHeadlamps();
+  if(event.code==='KeyH')horn();
   if(event.code==='KeyT')switchLead();
   if(event.code==='KeyY')togglePartner();
   if(event.code==='KeyI')openPhone();
@@ -1008,6 +1008,8 @@ function drawMap(){
   minimap.restore();
 }
 
+const parkHabitat=layout.find(block=>block.park);
+const updateWildlife=createWildlife(scene,parkHabitat);
 const locations=[
   ...venues.filter(venue=>venue.owner===0),
   ...venues.filter(venue=>venue.owner!==0),
@@ -1016,7 +1018,7 @@ const locations=[
   {name:'Downtown Spawn',x:0,z:10},
   {name:'North Riverside',x:80,z:-80},
   {name:'East Avenue',x:58,z:0},
-  {name:'Park District',x:-120,z:-120}
+  {name:'Cedar Park · Wildlife',x:parkHabitat.x-12,z:parkHabitat.z}
 ].map(location=>({name:location.name,x:location.doorX??location.x,z:location.doorZ??location.z}));
 const overview=$('overview').getContext('2d');
 const destinations=$('map-locations');
@@ -1497,6 +1499,8 @@ function openGarage(){
   keys.clear();
   pointerKeys.clear();
   $('garage-status').textContent=indoors?'Go outside to spawn a vehicle.':'';
+  $('garage-search').value='';
+  filterGarage();
   garage.showModal();
 }
 $('garage-button').onclick=openGarage;
@@ -1539,7 +1543,7 @@ for(const model of models){
   button.type='button';
   button.textContent=model.name;
   const desc=document.createElement('small');
-  desc.textContent=model.desc;
+  desc.textContent=model.desc+' · '+Math.round(model.top*3.6)+' km/h · Accel '+model.accel.toFixed(0)+' m/s²';
   button.append(desc);
   button.onclick=()=>spawnVehicle(model);
   $('garage-options').append(button);
@@ -1726,6 +1730,42 @@ function openActivities(){
   }
   activities.showModal();
 }
+function filterGarage(){
+  const query=$('garage-search').value.trim().toLowerCase();
+  for(const button of $('garage-options').children)button.hidden=!button.textContent.toLowerCase().includes(query);
+}
+$('garage-search').oninput=filterGarage;
+let audio,headlamps=true;
+const headlight=new T.SpotLight(0xf5e7ca,0,32,.37,.65,1.45);
+scene.add(headlight,headlight.target);
+function toggleHeadlamps(){
+  if(!active||paused)return;
+  headlamps=!headlamps;
+  sayCombat(headlamps?'Headlights on':'Headlights off');
+}
+function horn(){
+  if(!active||paused)return;
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio)return;
+  try{
+    audio??=new Audio();
+    if(audio.state==='suspended')void audio.resume().catch(()=>{});
+    const time=audio.currentTime;
+    const volume=audio.createGain();
+    volume.gain.setValueAtTime(.0001,time);
+    volume.gain.linearRampToValueAtTime(.08,time+.018);
+    volume.gain.exponentialRampToValueAtTime(.0001,time+.28);
+    volume.connect(audio.destination);
+    for(const frequency of [327,421]){
+      const note=audio.createOscillator();
+      note.type='triangle';
+      note.frequency.value=frequency;
+      note.connect(volume);
+      note.start(time);
+      note.stop(time+.28);
+    }
+  }catch{}
+}
 let renderer;
 try{
   renderer=new T.WebGLRenderer({canvas:$('world'),antialias:devicePixelRatio<1.6,powerPreference:'high-performance'});
@@ -1733,7 +1773,7 @@ try{
   $('intro').textContent='WebGL 2 is unavailable in this browser. Enable hardware acceleration or open the game in another browser.';
 }
 function resize(){
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio,$('graphics').value==='performance'?1:1.65));
   renderer.setSize(innerWidth,innerHeight,false);
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
@@ -1759,6 +1799,7 @@ function frame(time){
   }
   updateLocals(playing?dt:0);
   updateTeam(playing?dt:0);
+  updateWildlife(playing?dt:0,position(),indoors||race);
   patient.visible=job?.phase==='patient'||job?.phase==='board';
   parcel.visible=job?.phase==='loot';
   consolePad.material.emissiveIntensity=job?.phase==='console'?2:.5;
@@ -1776,13 +1817,31 @@ function frame(time){
   avatar.position.set(player.position.x,player.position.y,player.position.z);
   avatar.rotation.y=equipped&&!active?orbit:facing;
   weaponMesh.visible=Boolean(equipped)&&!active;
+  if(avatar.visible)renderHuman(avatar,dt,{aim:Boolean(equipped),air:player.position.y>.8,talking:!$('conversation').hidden});
+  for(const person of [companion,remoteAvatar,patient,staff,...locals.map(local=>local.model),...patrol.map(unit=>unit.mesh)]){
+    if(person.visible&&Math.hypot(person.position.x-p.x,person.position.z-p.z)<55)renderHuman(person,dt);
+  }
+  headlight.intensity=active&&headlamps?9+28*(1-daylight):0;
+  if(active){
+    const x=Math.sin(active.heading),z=Math.cos(active.heading);
+    headlight.position.set(p.x+x*1.65,p.y+.23,p.z+z*1.65);
+    headlight.target.position.set(p.x+x*20,.25,p.z+z*20);
+  }
   for(const car of [...cars,raceCar]){
     car.mesh.visible=car!==active||view!==3;
     car.impact=Math.max(0,car.impact-dt);
     car.bounce*=Math.exp(-dt*8);
     const lift=Math.max(0,car.physics.position.y-car.rest);
     car.mesh.position.set(car.physics.position.x,lift+car.bounce,car.physics.position.z);
-    if(car.rider)car.rider.visible=car===active;
+    if(car.rider){
+      car.rider.visible=car===active;
+      if(car.rider.visible)renderHuman(car.rider,dt,{seated:true});
+    }
+    animateRoadCar(car.mesh,car.speed,car.steer,playing?dt:0);
+    for(const {fork,wheel,rim,front} of car.wheels||[]){
+      if(front)fork.rotation.y=-car.steer*.33;
+      if(playing){wheel.rotateY(-car.speed*dt/car.wheelRadius);rim.quaternion.copy(wheel.quaternion);}
+    }
     car.mesh.rotation.order='YXZ';
     car.mesh.rotation.y=car.heading;
     car.mesh.rotation.z=car===active?car.steer*Math.abs(car.speed)*(car.bike?.016:.004):0;
@@ -1865,6 +1924,17 @@ function frame(time){
   requestAnimationFrame(frame);
 }
 if(renderer){
+  const reflection=new T.PMREMGenerator(renderer);
+  const environment=new RoomEnvironment();
+  scene.environment=reflection.fromScene(environment,.08).texture;
+  scene.environmentIntensity=.65;
+  reflection.dispose();
+  environment.dispose();
+  try{$('graphics').value=localStorage.getItem('metroverse-graphics')||'detail';}catch{}
+  $('graphics').onchange=()=>{
+    resize();
+    try{localStorage.setItem('metroverse-graphics',$('graphics').value);}catch{}
+  };
   resize();
   window.addEventListener('resize',resize);
   camera.position.set(0,4,4);
