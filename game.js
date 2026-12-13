@@ -430,12 +430,15 @@ function useVenue(){
 }
 $('venue').onclick=useVenue;
 
-function makeCar(x,z,color,heading,visualOnly=false) {
+function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
   const mesh=new T.Group();
   scene.add(mesh);
   box(mesh,0,.49,0,2.05,.53,3.7,color);
   box(mesh,0,.93,-.24,1.58,.55,1.81,0x263b50);
   box(mesh,0,1.24,-.24,1.53,.1,1.73,color);
+  if(variant==='pickup')box(mesh,0,.81,-1.1,1.82,.28,1.25,0x414c56);
+  if(variant==='coupe')box(mesh,0,.9,-1.48,1.86,.11,.38,color);
+  if(variant==='utility')box(mesh,0,1.38,-.14,1.65,.14,1.87,0x303a42);
   for(const side of [-1,1]) {
     for(const axle of [-1.14,1.14]) box(mesh,side,.34,axle,.32,.63,.67,0x111820);
     box(mesh,side*.68,.51,1.86,.45,.16,.07,0xeafaff,0x7794a4);
@@ -443,8 +446,11 @@ function makeCar(x,z,color,heading,visualOnly=false) {
   }
   if(visualOnly){mesh.visible=false;return {mesh};}
   const physics=body(x,1.12,z,new C.Box(new C.Vec3(1.03,.63,1.86)),920);
+  return vehicleDynamics(mesh,physics,heading);
+}
+function vehicleDynamics(mesh,physics,heading,bike=false){
   physics.linearDamping=.05;
-  const car={mesh,physics,heading,speed:0,condition:100,impact:0,steer:0,bounce:0};
+  const car={mesh,physics,heading,bike,rest:bike ? .48 : .63,speed:0,condition:100,impact:0,steer:0,bounce:0,airborne:false,airTime:0,pitch:0,top:27,accel:14};
   physics.addEventListener('collide',({contact,body:other})=>{
     if(car!==active||race||Math.abs(contact.ni.y)>.48||other===player)return;
     const force=Math.abs(contact.getImpactVelocityAlongNormal());
@@ -456,6 +462,48 @@ function makeCar(x,z,color,heading,visualOnly=false) {
   });
   return car;
 }
+function makeBike(x,z,model,heading){
+  const mesh=new T.Group();
+  scene.add(mesh);
+  const radius=model.variant==='dirt' ? .39 : .34;
+  const tire=new T.CylinderGeometry(radius,radius,.18,12);
+  const hub=new T.CylinderGeometry(radius*.55,radius*.55,.19,12);
+  for(const side of [-1,1]){
+    const wheel=new T.Mesh(tire,material(0x171d24));
+    const rim=new T.Mesh(hub,material(0xb6c5cc));
+    wheel.rotation.z=rim.rotation.z=Math.PI/2;
+    wheel.position.set(0,radius,side*.68);
+    rim.position.copy(wheel.position);
+    mesh.add(wheel,rim);
+  }
+  box(mesh,0,.6,0,.26,.21,1.16,model.color);
+  box(mesh,0,.83,-.23,.36,.13,.56,0x202835);
+  box(mesh,0,.79,.32,.33,.25,.49,model.color);
+  box(mesh,0,1.07,.63,.61,.08,.1,0x384c58);
+  box(mesh,0,.84,.77,.22,.1,.11,0xe6fbff,0x527b8a);
+  box(mesh,0,.48,0,.28,.27,.42,0x58636c);
+  const rider=avatar.clone(true);
+  dress(rider,Number($('character').value));
+  rider.scale.setScalar(.68);
+  rider.position.set(0,.7,-.18);
+  rider.children[3].rotation.x=-1;
+  rider.children[4].rotation.x=-1;
+  rider.visible=false;
+  mesh.add(rider);
+  const physics=body(x,.65,z,new C.Box(new C.Vec3(.33,.48,1)),185);
+  const bike=vehicleDynamics(mesh,physics,heading,true);
+  bike.rider=rider;
+  bike.wheelGeometries=[tire,hub];
+  return bike;
+}
+const models=[
+  {name:'Metro Compact',desc:'Balanced city hatchback',variant:'compact',color:0xb689ed,top:25,accel:14},
+  {name:'Harbor Pickup',desc:'Heavy utility truck',variant:'pickup',color:0xebb065,top:23,accel:12},
+  {name:'Volt Coupe',desc:'Fast sports car',variant:'coupe',color:0x53dfbe,top:34,accel:18},
+  {name:'Ridge 4×4',desc:'All-purpose utility car',variant:'utility',color:0xe76a69,top:27,accel:15},
+  {name:'Comet Street Bike',desc:'Light and quick motorcycle',variant:'street',color:0x60b5ed,top:32,accel:19,bike:true},
+  {name:'Trail Dirt Bike',desc:'Stunt motorcycle',variant:'dirt',color:0xffa73f,top:28,accel:17,bike:true}
+];
 const cars=[
   makeCar(2.8,8,0xe54765,0),
   makeCar(-2.8,-34,0xffbc59,Math.PI),
@@ -471,6 +519,25 @@ for(const side of [-1,1]){
   box(ambulance.mesh,side*.967,.99,-.36,.055,.46,.15,0xc24858);
 }
 cars.push(ambulance);
+const ramps=[
+  {name:'Downtown Stunt Ramp',x:0,z:67,angle:-.26,width:5.7,length:12},
+  {name:'West End Stunt Ramp',x:-40,z:-65,angle:.31,width:5.9,length:13},
+  {name:'East Avenue Launch',x:80,z:104,angle:-.33,width:6.3,length:14}
+];
+for(const {name,x,z,angle,width,length} of ramps){
+  const thickness=.36,y=Math.sin(Math.abs(angle))*length/2-.11;
+  const mesh=box(scene,x,y,z,width,thickness,length,0x546b80);
+  mesh.rotation.x=angle;
+  obstacles.push(mesh);
+  const collider=body(x,y,z,new C.Box(new C.Vec3(width/2,thickness/2,length/2)));
+  collider.quaternion.setFromEuler(angle,0,0);
+  collider.aabbNeedsUpdate=true;
+  for(const stripe of [-1,1]){
+    const edge=box(scene,x+stripe*(width/2-.2),y+.2,z,.23,.045,length,0xffbc63,0x292116);
+    edge.rotation.x=angle;
+  }
+  sign(name,x+width*.73,2.1,z-Math.sign(-angle)*5,angle<0?Math.PI:0,5.9);
+}
 const circuitGate={name:'Circuit Gate',x:0,z:33};
 const trackZ=235, trackX=57, trackDepth=31, raceLaps=2, raceGates=8;
 const raceCar=makeCar(trackX,trackZ-5,0x59d7ab,0);
@@ -601,10 +668,17 @@ const ray=new T.Raycaster();
 const minimap=$('map').getContext('2d');
 function position(){return active?active.physics.position:player.position}
 function distanceTo(x,z,p=position()){return Math.hypot(x-p.x,z-p.z)}
-function nearestCar(){return cars.find(car=>distanceTo(car.physics.position.x,car.physics.position.z)<4)}
+function nearestCar(){
+  return cars.reduce((best,car)=>{
+    const distance=distanceTo(car.physics.position.x,car.physics.position.z);
+    if(distance>=4)return best;
+    return !best||distance<distanceTo(best.physics.position.x,best.physics.position.z)?car:best;
+  },null);
+}
 function interact(){
   if(paused||race)return;
   if(active){
+    if(active.airborne)return;
     const {physics,heading}=active;
     const options=[1,-1,0].map(side=>({
       x:physics.position.x+(side?Math.cos(heading)*side*2.1:-Math.sin(heading)*2.65),
@@ -680,7 +754,7 @@ $('open-map').onclick=()=>{
   mapDialog.showModal();
 };
 window.addEventListener('keydown',event=>{
-  if(mapDialog.open||$('room').open||jobMenu.open||puzzle.open)return;
+  if(mapDialog.open||$('room').open||jobMenu.open||puzzle.open||garage.open)return;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code)&&!paused)event.preventDefault();
   keys.add(event.code);
   if(event.repeat)return;
@@ -690,6 +764,8 @@ window.addEventListener('keydown',event=>{
   if(event.code==='KeyF')useVenue();
   if(event.code==='KeyG')talk();
   if(event.code==='KeyQ')cycleWeapon();
+  if(/^Digit[1-4]$/.test(event.code))equipWeapon(Number(event.code.at(-1))%4);
+  if(event.code==='KeyV')openGarage();
   if(event.code==='KeyX')fireWeapon();
   if(event.code==='KeyC'&&!paused)cycleView();
   if(event.code==='KeyM'&&!paused)$('open-map').click();
@@ -763,6 +839,25 @@ function updateMissions(){
   $('route-status').textContent=next?.route?(retry?'Time expired. Return to checkpoint 1.':
     'Checkpoint '+(checkpoint+1)+' / '+next.route.length+' · '+(checkpoint?Math.ceil(remaining)+' s left':next.limit+' s once started')):'';
 }
+function hasSupport(entity,rest){
+  return (entity.position.y<rest+.15&&Math.abs(entity.velocity.y)<1.3)||
+    world.contacts.some(({bi,bj,ni})=>(bi===entity&&ni.y<-.6)||(bj===entity&&ni.y>.6));
+}
+let bestAir=0,airNotice=0;
+try{bestAir=Number(localStorage.getItem('metroverse-airtime'))||0;}catch{}
+function updateAir(car,dt){
+  const airborne=!hasSupport(car.physics,car.rest)&&car.physics.position.y>car.rest+.24;
+  if(airborne)car.airTime+=dt;
+  else if(car.airTime>.22){
+    airNotice=3;
+    if(car.airTime>bestAir){
+      bestAir=car.airTime;
+      try{localStorage.setItem('metroverse-airtime',String(bestAir));}catch{}
+    }
+    car.airTime=0;
+  }else car.airTime=0;
+  car.airborne=airborne;
+}
 function move(dt){
   const forward=Number(nowDown('KeyW','ArrowUp'))-Number(nowDown('KeyS','ArrowDown'));
   const right=Number(nowDown('KeyD','ArrowRight'))-Number(nowDown('KeyA','ArrowLeft'));
@@ -770,24 +865,23 @@ function move(dt){
   if(active){
     const car=active;
     const onGrass=race&&Math.hypot(car.physics.position.x/trackX,(car.physics.position.z-trackZ)/trackDepth)<.73;
-    const maxSpeed=onGrass?9:17+10*car.condition/100;
-    car.speed=T.MathUtils.clamp(car.speed+forward*dt*14,-8,maxSpeed);
+    const maxSpeed=onGrass?9:car.top*(.63+.37*car.condition/100);
+    car.speed=T.MathUtils.clamp(car.speed+forward*dt*car.accel*(car.airborne?.12:1),-8,maxSpeed);
     car.speed*=Math.exp(-dt*(boost?8:forward ? .32 : 1.45));
     car.steer=T.MathUtils.lerp(car.steer,right,1-Math.exp(-dt*15));
-    const turn=car.steer*dt*1.85*T.MathUtils.clamp(car.speed/4,-1,1)*(1-.27*Math.abs(car.speed)/27);
+    const turn=car.steer*dt*(car.airborne?.44:car.bike?2.25:1.85)*T.MathUtils.clamp(car.speed/4,-1,1)*(1-.27*Math.abs(car.speed)/27);
     car.heading-=turn;
     orbit-=turn;
     car.physics.quaternion.setFromEuler(0,car.heading,0);
     car.physics.aabbNeedsUpdate=true;
-    const traction=1-Math.exp(-dt*(boost?14:onGrass?4:8));
+    const traction=1-Math.exp(-dt*(car.airborne?1.15:boost?14:onGrass?4:8));
     car.physics.velocity.x=T.MathUtils.lerp(car.physics.velocity.x,Math.sin(car.heading)*car.speed,traction);
     car.physics.velocity.z=T.MathUtils.lerp(car.physics.velocity.z,Math.cos(car.heading)*car.speed,traction);
   }else{
     const x=Math.sin(orbit)*forward-Math.cos(orbit)*right;
     const z=Math.cos(orbit)*forward+Math.sin(orbit)*right;
     const rate=(boost?10:5.7)/Math.max(1,Math.hypot(x,z));
-    const grounded=(player.position.y<.54&&Math.abs(player.velocity.y)<1)||
-      world.contacts.some(({bi,bj,ni})=>(bi===player&&ni.y<-.63)||(bj===player&&ni.y>.63));
+    const grounded=hasSupport(player,.48);
     if(jumpQueued&&grounded)player.velocity.y=6.9;
     jumpQueued=false;
     const response=1-Math.exp(-dt*(grounded?25:6));
@@ -801,6 +895,7 @@ function move(dt){
   }
   world.step(1/120,dt,8);
   if(active){
+    updateAir(active,dt);
     const actual=active.physics.velocity.x*Math.sin(active.heading)+active.physics.velocity.z*Math.cos(active.heading);
     if(Math.abs(actual)<Math.abs(active.speed)*.45 && Math.abs(active.speed)>5)active.speed=actual*.55;
   }
@@ -867,6 +962,7 @@ const locations=[
   ...venues.filter(venue=>venue.owner===0),
   ...venues.filter(venue=>venue.owner!==0),
   circuitGate,
+  ...ramps,
   {name:'Downtown Spawn',x:0,z:10},
   {name:'North Riverside',x:80,z:-80},
   {name:'East Avenue',x:58,z:0},
@@ -1073,7 +1169,7 @@ const arsenal=[
   {name:'Scatter Blaster',range:23,damage:1,interval:.58,color:0xff8e78,spread:.045},
   {name:'Arc Launcher',range:58,damage:2,interval:.78,color:0x8addff}
 ];
-let equipped=0,wanted=0,heat=0,cooldown=0,tagPoints=0,combatNotice='',noticeClock=0;
+let equipped=0,wanted=0,heat=0,cooldown=0,health=100,playerHit=0,combatNotice='',noticeClock=0;
 const weaponMesh=new T.Group();
 weaponMesh.position.set(-.48,.65,.43);
 avatar.add(weaponMesh);
@@ -1086,9 +1182,10 @@ const patrol=Array.from({length:3},(_,index)=>{
   dress(mesh,(index+1)%3);
   mesh.children[0].material=material(0x334e9a);
   mesh.children[2].material=material(0x183154);
+  mesh.children.at(-1).visible=true;
   mesh.visible=false;
   scene.add(mesh);
-  return {mesh,hp:2,returnAt:0,tagAt:0,venue:null};
+  return {mesh,hp:2,returnAt:0,shootAt:0,venue:null};
 });
 const shotRay=new T.Raycaster();
 const shotOrigin=new T.Vector3(),shotDirection=new T.Vector3(),shotEnd=new T.Vector3();
@@ -1110,16 +1207,25 @@ function raiseHeat(amount){
   wanted=Math.min(3,wanted+amount);
   heat=22+wanted*7;
 }
-function cycleWeapon(){
-  if(paused||active)return;
-  equipped=(equipped+1)%arsenal.length;
+function equipWeapon(index){
+  if(paused||active||race)return;
+  equipped=index;
   if(equipped){
     facing=orbit;
     weaponBarrel.material=material(arsenal[equipped].color);
   }
 }
+function cycleWeapon(){equipWeapon((equipped+1)%arsenal.length);}
 $('equip').onclick=cycleWeapon;
 $('fire').onclick=()=>fireWeapon();
+$('fire').onpointerdown=event=>{
+  $('fire').setPointerCapture(event.pointerId);
+  pointerKeys.set(event.pointerId,'KeyX');
+  fireWeapon();
+};
+for(const event of ['pointerup','pointercancel','lostpointercapture']){
+  $('fire').addEventListener(event,ev=>pointerKeys.delete(ev.pointerId));
+}
 function traceShot(weapon,shift,trace){
   camera.getWorldDirection(shotDirection);
   shotDirection.x+=Math.cos(orbit)*shift;
@@ -1167,23 +1273,78 @@ function traceShot(weapon,shift,trace){
   trace.line.visible=true;
 }
 function fireWeapon(){
-  if(paused||active||race||!equipped||cooldown||mapDialog.open||jobMenu.open||puzzle.open)return;
+  if(paused||active||race||!equipped||cooldown||mapDialog.open||jobMenu.open||puzzle.open||garage.open)return;
   const weapon=arsenal[equipped];
   cooldown=weapon.interval;
   const offsets=weapon.spread?[-2,-1,0,1,2]:[0];
   for(const [index,offset] of offsets.entries())traceShot(weapon,offset*(weapon.spread||0),tracers[index]);
   if(!indoors&&distanceTo(policeStation.doorX,policeStation.doorZ)<11&&wanted<1)raiseHeat(1);
 }
+const policeBoltGeometry=new T.SphereGeometry(.115,8,6);
+const policeBoltMaterial=new T.MeshBasicMaterial({color:0xff7357});
+const policeBolts=Array.from({length:15},()=>{
+  const mesh=new T.Mesh(policeBoltGeometry,policeBoltMaterial);
+  mesh.visible=false;
+  scene.add(mesh);
+  return {mesh,velocity:new T.Vector3(),life:0,venue:null};
+});
+const policeRay=new T.Raycaster();
+const policeDirection=new T.Vector3(),policeTarget=new T.Vector3(),policeOrigin=new T.Vector3();
+function officerFire(unit,p){
+  const bolt=policeBolts.find(candidate=>candidate.life<=0);
+  if(!bolt)return;
+  policeOrigin.copy(unit.mesh.position);
+  policeOrigin.y+=.93;
+  policeTarget.set(p.x,p.y+(active?.2:.53),p.z);
+  policeDirection.subVectors(policeTarget,policeOrigin);
+  const distance=policeDirection.length();
+  if(distance<.5||distance>22)return;
+  policeDirection.normalize();
+  policeRay.set(policeOrigin,policeDirection);
+  policeRay.far=distance;
+  if(policeRay.intersectObjects(obstacles,false).length)return;
+  bolt.mesh.position.copy(policeOrigin).addScaledVector(policeDirection,.4);
+  bolt.mesh.visible=true;
+  bolt.velocity.copy(policeDirection).multiplyScalar(16+wanted*1.5);
+  bolt.life=1.55;
+  bolt.venue=indoors;
+  unit.shootAt=localTime+1.6-wanted*.18;
+}
+function stopBolt(bolt){
+  bolt.life=0;
+  bolt.mesh.visible=false;
+}
+function tickPoliceBolts(dt){
+  const p=position();
+  policeTarget.set(p.x,p.y+(active?.2:.53),p.z);
+  for(const bolt of policeBolts){
+    if(bolt.life<=0)continue;
+    bolt.life-=dt;
+    if(bolt.life<=0||bolt.venue!==indoors||race){stopBolt(bolt);continue;}
+    policeDirection.copy(bolt.velocity).normalize();
+    const travel=bolt.velocity.length()*dt;
+    policeRay.set(bolt.mesh.position,policeDirection);
+    policeRay.far=travel;
+    if(policeRay.intersectObjects(obstacles,false).length){stopBolt(bolt);continue;}
+    bolt.mesh.position.addScaledVector(policeDirection,travel);
+    if(bolt.mesh.position.distanceTo(policeTarget)<(active?1.35:.83)){
+      health=Math.max(0,health-(active?8:16));
+      if(active)active.condition=Math.max(15,active.condition-5);
+      playerHit=.36;
+      stopBolt(bolt);
+    }
+  }
+}
 function clearPatrol(){
   wanted=0;
   heat=0;
-  tagPoints=0;
+  for(const bolt of policeBolts)stopBolt(bolt);
   for(const unit of patrol){unit.mesh.visible=false;unit.returnAt=0;}
 }
 function placePatrol(unit,index,p){
   unit.hp=2;
   unit.venue=indoors;
-  unit.tagAt=localTime+3.2;
+  unit.shootAt=localTime+2.25+index*.36;
   if(indoors){
     unit.mesh.position.set(indoors.room.x+(index-1)*1.75,.5,indoors.room.z-6);
   }else{
@@ -1195,6 +1356,10 @@ function placePatrol(unit,index,p){
 }
 function updatePatrol(dt){
   cooldown=Math.max(0,cooldown-dt);
+  playerHit=Math.max(0,playerHit-dt);
+  if(nowDown('KeyX'))fireWeapon();
+  tickPoliceBolts(dt);
+  if(!wanted)health=Math.min(100,health+dt*10);
   noticeClock=Math.max(0,noticeClock-dt);
   for(const trace of tracers){
     trace.life=Math.max(0,trace.life-dt);
@@ -1224,28 +1389,79 @@ function updatePatrol(dt){
       if(fits(x,mesh.position.z))mesh.position.x=x;
       if(fits(mesh.position.x,z))mesh.position.z=z;
     }
-    if(distance<2.3&&localTime>unit.tagAt&&(!active||Math.abs(active.speed)<4)){
-      unit.tagAt=localTime+2.1;
-      tagPoints++;
-    }
+    if(localTime>=unit.shootAt&&!race)officerFire(unit,p);
     for(const leg of [3,4])mesh.children[leg].rotation.x=distance>1.7?Math.sin(localTime*8+leg*Math.PI)*.5:0;
   });
-  if(tagPoints>=3){
+  if(health<=0){
     clearPatrol();
+    if(job)endJob('Job interrupted by the patrol.');
     reset();
+    health=100;
     equipped=0;
-    sayCombat('Busted · returned downtown');
+    sayCombat('Downed · returned downtown');
   }
 }
 function showCombatHud(){
   const visible=!paused&&!race;
   $('combat').hidden=!visible;
   $('equip').hidden=Boolean(active);
+  $('garage-button').hidden=Boolean(active);
   $('equip').textContent=arsenal[equipped].name+' · Q';
   $('fire').hidden=!equipped||Boolean(active);
   $('reticle').hidden=!visible||!equipped||Boolean(active);
-  $('wanted').textContent=(wanted?'Wanted '+wanted+' / 3 · '+Math.ceil(heat)+' s · Tags '+tagPoints+'/3':'')+
+  $('wanted').textContent=(wanted?'Wanted '+wanted+' / 3 · '+Math.ceil(heat)+' s · Health '+Math.ceil(health)+'%':'')+
     (noticeClock?(wanted?' · ':'')+combatNotice:'');
+}
+const garage=$('garage');
+let garageVehicle=null;
+function openGarage(){
+  if(paused||active||race||garage.open)return;
+  keys.clear();
+  pointerKeys.clear();
+  $('garage-status').textContent=indoors?'Go outside to spawn a vehicle.':'';
+  garage.showModal();
+}
+$('garage-button').onclick=openGarage;
+function spawnVehicle(model){
+  if(active||indoors||race){
+    $('garage-status').textContent='Find an outdoor spot on foot.';
+    return;
+  }
+  const offsets=[0,Math.PI/2,-Math.PI/2,Math.PI,Math.PI/4,-Math.PI/4];
+  const p=position();
+  const point=offsets.map(offset=>({x:p.x+Math.sin(orbit+offset)*3.5,z:p.z+Math.cos(orbit+offset)*3.5}))
+    .find(({x,z})=>Math.max(Math.abs(x),Math.abs(z))<146&&
+      obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.1||Math.abs(x-mesh.position.x)>mesh.scale.x/2+1.6||
+        Math.abs(z-mesh.position.z)>mesh.scale.z/2+1.6)&&
+      cars.every(car=>car===garageVehicle||distanceTo(x,z,car.physics.position)>3.1));
+  if(!point){$('garage-status').textContent='There is no room beside you. Move into an open street.';return;}
+  if(garageVehicle){
+    cars.splice(cars.indexOf(garageVehicle),1);
+    world.removeBody(garageVehicle.physics);
+    scene.remove(garageVehicle.mesh);
+    garageVehicle.wheelGeometries?.forEach(geometry=>geometry.dispose());
+  }
+  const vehicle=model.bike?makeBike(point.x,point.z,model,orbit):
+    makeCar(point.x,point.z,model.color,orbit,false,model.variant);
+  vehicle.name=model.name;
+  vehicle.top=model.top;
+  vehicle.accel=model.accel;
+  vehicle.physics.quaternion.setFromEuler(0,orbit,0);
+  vehicle.physics.aabbNeedsUpdate=true;
+  garageVehicle=vehicle;
+  cars.push(vehicle);
+  garage.close();
+  sayCombat(model.name+' spawned · E to '+(model.bike?'mount':'enter'));
+}
+for(const model of models){
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=model.name;
+  const desc=document.createElement('small');
+  desc.textContent=model.desc;
+  button.append(desc);
+  button.onclick=()=>spawnVehicle(model);
+  $('garage-options').append(button);
 }
 let renderer;
 try{
@@ -1265,7 +1481,8 @@ let nextHud=0;
 function frame(time){
   const dt=Math.min(.05,(time-last)/1000);
   last=time;
-  if(!paused&&!mapDialog.open&&!jobMenu.open&&!puzzle.open){
+  if(!paused&&!mapDialog.open&&!jobMenu.open&&!puzzle.open&&!garage.open){
+    airNotice=Math.max(0,airNotice-dt);
     if(checkpoint&&!race&&!job){
       remaining=Math.max(0,remaining-dt);
       if(!remaining){checkpoint=0;retry=true;}
@@ -1294,14 +1511,17 @@ function frame(time){
     car.mesh.visible=car!==active||view!==3;
     car.impact=Math.max(0,car.impact-dt);
     car.bounce*=Math.exp(-dt*8);
-    car.mesh.position.set(car.physics.position.x,car.bounce,car.physics.position.z);
+    const lift=Math.max(0,car.physics.position.y-car.rest);
+    car.mesh.position.set(car.physics.position.x,lift+car.bounce,car.physics.position.z);
+    if(car.rider)car.rider.visible=car===active;
     car.mesh.rotation.order='YXZ';
     car.mesh.rotation.y=car.heading;
-    car.mesh.rotation.z=car===active?car.steer*Math.abs(car.speed)*.004:0;
-    car.mesh.rotation.x=car.bounce*.5;
+    car.mesh.rotation.z=car===active?car.steer*Math.abs(car.speed)*(car.bike?.016:.004):0;
+    car.pitch=T.MathUtils.lerp(car.pitch,car===active?T.MathUtils.clamp(-car.physics.velocity.y*.037,-.3,.32):0,1-Math.exp(-dt*8));
+    car.mesh.rotation.x=car.pitch+car.bounce*.5;
   }
-  $('impact').style.opacity=active?String(active.impact*.9):'0';
-  const jumpHeight=active?0:Math.max(0,p.y-.5);
+  $('impact').style.opacity=String(Math.max(playerHit,active?.impact??0)*.9);
+  const jumpHeight=Math.max(0,p.y-(active?.rest??.5));
   const faceView=view===2;
   const firstPerson=view===3;
   focus.set(p.x,(active?1.3:faceView?1.55:1.36)+jumpHeight,p.z);
@@ -1319,7 +1539,7 @@ function frame(time){
     eye.z+=yawX*.67;
     focus.set(eye.x+yawX*16,eye.y+aimY,eye.z+yawZ*16);
   }else if(firstPerson){
-    eye.set(p.x,active?1.65:1.7+jumpHeight,p.z);
+    eye.set(p.x,(active?1.65:1.7)+jumpHeight,p.z);
     focus.set(p.x+Math.sin(orbit)*15,eye.y+(pitch-.42)*8,p.z+Math.cos(orbit)*15);
   }else{
     const reach=faceView?(active?7:2.7):view===1?14:active?9.5:6.5;
@@ -1344,14 +1564,14 @@ function frame(time){
     }
     $('open-jobs').hidden=Boolean(race);
     const nearby=!active&&nearestCar();
-    $('mode').textContent=race?'RACING':active?'DRIVING':'ON FOOT';
+    $('mode').textContent=active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
     $('speed').textContent=active?Math.round(Math.abs(active.speed)*3.6)+' km/h':'';
-    $('action').hidden=paused||(race?!race.finish:!active&&!nearby);
-    $('action').textContent=race?'Race again · R':active?'Exit car · E':'Enter car · E';
+    $('action').hidden=paused||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby);
+    $('action').textContent=race?'Race again · R':active?.bike?'Dismount · E':active?'Exit car · E':nearby?.bike?'Mount bike · E':'Enter car · E';
     $('boost').textContent=active?'Brake':'Sprint';
     $('jump').hidden=Boolean(active);
     $('condition').hidden=!active||Boolean(race);
-    $('condition').textContent=active?'Condition '+active.condition+'%':'';
+    $('condition').textContent=active?'Condition '+active.condition+'%'+(active.airborne?' · Air '+active.airTime.toFixed(1)+' s':airNotice?' · Best air '+bestAir.toFixed(1)+' s':''):'';
     $('clock').textContent=String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0');
     const venue=availableVenue();
     const atGate=!job&&!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4;
