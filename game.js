@@ -631,7 +631,7 @@ for(const side of [-1,1]){
   box(scene,side*50,2.14,trackZ+side*40,19,.28,6,0x789baf);
 }
 for(let i=0;i<8;i++)box(scene,43.6+i*2.8,.045,trackZ,2.8,.038,1.55,i%2?0xeeeeed:0x141922);
-sign('METROVERSE CIRCUIT',0,5,trackZ-43,0,29);
+sign('HPX CIRCUIT',0,5,trackZ-43,0,29);
 sign('CIRCUIT GATE',0,4,37,Math.PI,10);
 box(scene,0,.045,circuitGate.z,4.6,.05,3.5,0x3f9a8a);
 function racePoint(angle){
@@ -693,7 +693,7 @@ function updateRace(dt){
 function showRaceHud(){
   const lap=Math.min(raceLaps,1+Math.floor(Math.max(0,race.gates-1)/raceGates));
   $('progress').textContent='CIRCUIT · LAP '+lap+' / '+raceLaps;
-  $('objective').textContent=race.finish?'Finished · position '+race.rank+' / 4':race.time<0?'Starting in '+Math.ceil(-race.time):'Metroverse Circuit';
+  $('objective').textContent=race.finish?'Finished · position '+race.rank+' / 4':race.time<0?'Starting in '+Math.ceil(-race.time):'HPX Circuit';
   $('detail').textContent=race.finish?'Press R to race again or F to return to the city.':'Drive through the amber gates. Grass reduces grip.';
   $('distance').textContent=race.finish?race.finish.toFixed(1)+' s':Math.max(0,race.time).toFixed(1)+' s';
   $('route-status').textContent=bestRace?'Personal best · '+bestRace.toFixed(1)+' s':'Three AI rivals · two laps';
@@ -1995,8 +1995,10 @@ try{
 }catch{
   $('intro').textContent='WebGL 2 is unavailable in this browser. Enable hardware acceleration or open the game in another browser.';
 }
+const resolutionCaps={"low":0.6,"medium":0.8,"performance":1,"high":1.25,"detail":1.65,"cinematic":2};
 function resize(){
-  renderer.setPixelRatio(Math.min(devicePixelRatio,$('graphics').value==='performance'?1:1.65));
+  const cap=resolutionCaps[$('graphics').value]??resolutionCaps.detail;
+  renderer.setPixelRatio(Math.min(cap,devicePixelRatio*(cap<1?cap:1)));
   renderer.setSize(innerWidth,innerHeight,false);
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();

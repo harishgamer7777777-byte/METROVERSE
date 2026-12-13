@@ -1,9 +1,9 @@
-# METROVERSE
+# HPX
 
 **HASHORATECH Gaming**  
 Your City. Your Rules. Your Universe.
 
-[Play the production build](https://metroverse-hashtech-07f6.vercel.app/)
+[Play HPX](https://hpx-game.vercel.app/). [Original address for existing browser saves](https://metroverse-hashtech-07f6.vercel.app/).
 
 An original browser-based open-world game running on Three.js, Cannon-es, and Vite. The production player opens a URL and needs no game-engine installation.
 
@@ -51,6 +51,22 @@ Use E near a stationary road car. The character walks around the body if needed,
 At wanted level two, a patrol cruiser uses city streets to pursue the player. A second cruiser can join from level four. Red marks on the minimap identify pursuing cars. Existing foot patrols can deploy near an arriving cruiser. The system remains a browser-scale arcade simulation.
 
 Backup branch: [pre-infinity-vehicle-entry](https://github.com/harishgamer7777777-byte/METROVERSE/tree/backup/pre-infinity-vehicle-entry).
+
+## Ultimate quality targets
+
+These are development goals. Performance depends on hardware and has yet to be benchmarked against these targets.
+
+| System | Target |
+| --- | --- |
+| Renderer | WebGPU with WebGL fallback, cinematic PBR, selective 4K–8K assets |
+| Simulation | Advanced rigid bodies, suspension, torque, traction and weight transfer |
+| Characters and vehicles | Full-body rigged humans and 150+ unique vehicle models |
+| World | Approximately 81 km², including a 3,000-acre dinosaur park and 1,500 acres of beaches |
+| City systems | Six-star fictional pursuits, accessible multi-storey interiors and dynamic weather |
+| Graphics and performance | Six graphics presets, 60 FPS on capable desktop hardware and 30 FPS on lower-powered devices |
+| Engine | Custom HPX browser game systems |
+
+The current WebGL build has six resolution presets. Settings and game saves are stored per browser origin. Existing saves can still be opened using the original address.
 
 ## Development checklist
 
