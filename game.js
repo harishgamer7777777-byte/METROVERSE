@@ -946,9 +946,11 @@ function move(dt){
     const grounded=hasSupport(player,.48);
     if(swimming){
       const shore=T.MathUtils.smoothstep(player.position.x,coast.edge-4.5,coast.edge);
-      const target=-.57+shore*.97;
-      player.velocity.y=T.MathUtils.clamp((target-player.position.y)*8,-3,4);
-      if(jumpQueued&&shore>.5)player.velocity.y=4;
+      const dock=player.position.x>-282&&player.position.x<coast.edge?
+        T.MathUtils.smoothstep(8.2-Math.abs(player.position.z-80),0,4):0;
+      const target=-.57+Math.max(shore*.97,dock*1.34);
+      player.velocity.y=T.MathUtils.clamp((target-player.position.y)*8,-3,dock>.4?5.2:4);
+      if(jumpQueued&&Math.max(shore,dock)>.5)player.velocity.y=4;
     }else if(jumpQueued&&grounded)player.velocity.y=6.9;
     jumpQueued=false;
     const response=1-Math.exp(-dt*(swimming?7:grounded?25:6));
