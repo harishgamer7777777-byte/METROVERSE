@@ -1926,7 +1926,7 @@ function frame(time){
 if(renderer){
   const reflection=new T.PMREMGenerator(renderer);
   const environment=new RoomEnvironment();
-  scene.environment=reflection.fromScene(environment,.08).texture;
+  scene.environment=reflection.fromScene(environment,.025).texture;
   scene.environmentIntensity=.65;
   reflection.dispose();
   environment.dispose();
