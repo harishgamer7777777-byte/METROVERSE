@@ -28,6 +28,7 @@ An original browser-based open-world game running on Three.js, Cannon-es, and Vi
 
 - `game.js` handles the city simulation, missions, HUD, input, and the existing physics world.
 - `models.js` builds original road-car body lofts and animated humanoid rendering rigs independently of gameplay colliders.
+- `forest.js` builds Fernwild with instanced vegetation, an on-site visitor center, a physics door and animated dinosaurs.
 - `marine.js` builds Sable Coast, water visuals and watercraft movement.
 - `wildlife.js` loads the locally served, skinned fox GLB and advances its walk animation near Cedar Park.
 - `multiplayer.js` manages invite-based two-player WebRTC connections.
@@ -36,6 +37,12 @@ An original browser-based open-world game running on Three.js, Cannon-es, and Vi
 ## Sable Coast
 
 Take West Causeway or set Sable Marina on the map. Walk into the water to swim, or press E by either docked watercraft. WASD steers and Space slows the boat. Start Sable Channel Run from Jobs for a buoy route paying 40 credits.
+
+## Fernwild Safari
+
+Follow East Safari Gate from the east end of the road at Z −80. The visitor center has a hinged, collidable door. Press E at the door and walk through the opening. Start Fernwild Safari Survey from Jobs, use F when a dinosaur is in observation range, and return to the research desk. The phone remembers the field guide discoveries.
+
+Fernwild uses original procedural creature fallbacks and attempts to stream Quaternius's CC0 [Animated Dinosaur Pack](https://quaternius.com/packs/animateddinosaurs.html), converted to GLB by CodePawl. [Pinned asset dataset](https://huggingface.co/datasets/codepawl/quaternius-glb/tree/9e12c244ad281d644b94e01f23c07bc0f4b46709).
 
 ## Development checklist
 
@@ -50,12 +57,12 @@ Complete denotes a playable baseline for the named subsystem. Partial denotes an
 | 5 | Vehicle physics | Partial | Acceleration, turning, braking, reverse, traction, condition, stunts, horn and lights. Fuel, suspension rig and drivetrain simulation pending. |
 | 6 | Vehicle categories | Partial | Road cars, bikes, ambulance. Heavy, water and air fleets pending. |
 | 7 | Vehicle spawning | Partial | Safe spawning, search, paint, speed and acceleration labels. Favorites and preview turntable pending. |
-| 8 | World | Partial | City, Cedar Park, transit, circuit and driveable West Causeway to Sable Coast. Remaining regions pending. |
-| 9 | Buildings and interiors | Partial | Enterable apartments, shops, bank, hospital and police station. Architectural art pass pending. |
+| 8 | World | Partial | City, Cedar Park, transit, circuit and driveable routes to Sable Coast and Fernwild Safari. Remaining regions pending. |
+| 9 | Buildings and interiors | Partial | Enterable apartments, shops, bank, hospital and police station. Fernwild visitor center has a physical doorway. Remaining interior transitions and architecture upgrades pending. |
 | 10 | Roads | Partial | Lanes, sidewalks, lights, barriers and connected grid. Signal control and crossings pending. |
 | 11 | Traffic | Partial | Moving outer-road vehicles with obstacle yielding. Interior routes and schedules pending. |
 | 12 | Pedestrians | Partial | Sidewalk travel, residents and dialogue. Daily schedules and deeper behaviors pending. |
-| 13 | Wildlife | Partial | Two animated foxes at Cedar Park. Additional species and habitats pending. |
+| 13 | Wildlife | Partial | Two animated foxes at Cedar Park and three observable species at Fernwild. Expanded habitats and AI pending. |
 | 14 | Wanted system | Partial | Six wanted levels, armed patrols, cooldown and defeat. Pursuit fleet and roadblocks pending. |
 | 15 | Combat | Partial | Fictional blasters, aim, keyboard and mouse fire, health and respawn. Ammo, armor and binding editor pending. |
 | 16 | Stunts | Partial | Physical ramps and saved airtime. Replay and specialized courses pending. |

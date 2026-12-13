@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { createForest, forest, forestLocations, inForest, safariSpecies } from './forest.js';
 import { buildCoast, coast, coastalLocations, isCoastal, isWater, steerBoat, renderCoast } from './marine.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createRoadCar, animateRoadCar, renderHuman } from './models.js';
@@ -48,7 +49,10 @@ const extent = 150;
 box(scene,0,-0.26,0,310,0.5,310,0x283846);
 body(0,-0.5,0,new C.Box(new C.Vec3(155,0.5,155)));
 for (const sign of [-1,1]) {
-  if(sign>0)solid(extent,1,0,1,2,301,0x547482);
+  if(sign>0){
+    solid(extent,1,-119,1,2,62,0x547482);
+    solid(extent,1,39,1,2,222,0x547482);
+  }
   else {
     solid(-extent,1,-39,1,2,222,0x547482);
     solid(-extent,1,119,1,2,62,0x547482);
@@ -428,6 +432,8 @@ function availableVenue(){
 function useVenue(){
   if(paused)return;
   if(jobAction()){performJobAction();return;}
+  const sighting=safariSpot();
+  if(sighting){recordSighting(sighting);return;}
   if(activityAvailable()){openActivities();return;}
   if(race){leaveRace();return;}
   if(!job&&!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4){enterRace();return;}
@@ -562,6 +568,7 @@ for(const side of [-1,1]){
 }
 cars.push(ambulance);
 const sea=buildCoast(scene,solid,body,C,sign);
+const safari=createForest(scene,solid,body,C,sign,obstacles);
 for(const boat of sea.boats){
   boat.rider=avatar.clone(true);
   boat.rider.scale.setScalar(.83);
@@ -729,6 +736,7 @@ function nearestCar(){
 }
 function interact(){
   if(paused||race)return;
+  if(!active&&safari.doorNear(position())){safari.toggleDoor(position());world.broadphase.dirty=true;return;}
   if(active){
     if(active.airborne)return;
     const {physics,heading}=active;
@@ -736,7 +744,7 @@ function interact(){
       x:physics.position.x+(side?Math.cos(heading)*side*2.1:-Math.sin(heading)*2.65),
       z:physics.position.z+(side?-Math.sin(heading)*side*2.1:-Math.cos(heading)*2.65)
     }));
-    const spot=options.find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)) &&
+    const spot=options.find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)) &&
       obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.22||Math.abs(x-mesh.position.x)>mesh.scale.x/2+.53 ||
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+.53) &&
       cars.every(car=>car===active||Math.hypot(x-car.physics.position.x,z-car.physics.position.z)>2.4));
@@ -981,6 +989,13 @@ function drawMap(){
   const mx=x=>85+(x-p.x)*scale, mz=z=>85+(z-p.z)*scale;
   minimap.fillStyle='#172635';
   minimap.fillRect(0,0,170,170);
+  minimap.fillStyle='#365941';
+  minimap.fillRect(mx(forest.west),mz(forest.north),(forest.east-forest.west)*scale,(forest.south-forest.north)*scale);
+  minimap.fillStyle='#a69370';
+  minimap.fillRect(mx(forest.west),mz(-85),190*scale,12.5*scale);
+  for(const {root} of safari.animals){
+    if(root.visible)minimap.fillRect(mx(root.position.x)-2,mz(root.position.z)-2,4,4);
+  }
   minimap.fillStyle='#276a80';
   minimap.fillRect(mx(coast.west),mz(coast.north),102*scale,86*scale);
   minimap.fillStyle='#b59d75';
@@ -1056,6 +1071,7 @@ const locations=[
   circuitGate,
   ...ramps,
   ...coastalLocations,
+  ...forestLocations,
   {name:'Downtown Spawn',x:0,z:10},
   {name:'North Riverside',x:80,z:-80},
   {name:'East Avenue',x:58,z:0},
@@ -1080,7 +1096,9 @@ $('clear-waypoint').onclick=()=>selectWaypoint(null);
 function drawRoute(ctx,p,target,mapX,mapZ){
   const nearest=value=>roads.reduce((best,road)=>Math.abs(value-road)<Math.abs(value-best)?road:best);
   const startRoad=nearest(p.z),endRoad=nearest(target.z),vertical=nearest(target.x);
-  const route=p.x<-149&&target.x<-149?[[target.x,target.z]]:target.x<-149?
+  const route=p.x>149&&target.x>149?[[p.x,-80],[target.x,-80],[target.x,target.z]]:target.x>149?
+    [[p.x,startRoad],[120,startRoad],[120,-80],[target.x,-80],[target.x,target.z]]:p.x>149?
+    [[p.x,-80],[120,-80],[120,endRoad],[target.x,endRoad],[target.x,target.z]]:p.x<-149&&target.x<-149?[[target.x,target.z]]:target.x<-149?
     [[p.x,startRoad],[-120,startRoad],[-120,80],[-150,80],[-230,80],[target.x,target.z]]:p.x<-149?
     [[-230,80],[-120,80],[-120,endRoad],[target.x,endRoad],[target.x,target.z]]:
     [[p.x,startRoad],[vertical,startRoad],[vertical,endRoad],[target.x,endRoad],[target.x,target.z]];
@@ -1092,24 +1110,28 @@ function drawRoute(ctx,p,target,mapX,mapZ){
   ctx.stroke();
 }
 function drawOverview(){
-  const mapX=value=>246+value*.655,mapZ=value=>180+value*1.02;
+  const mapX=value=>180+value*.485,mapZ=value=>180+value*1.02;
   overview.fillStyle='#142233';
   overview.fillRect(0,0,360,360);
+  overview.fillStyle='#324f36';
+  overview.fillRect(mapX(forest.west),mapZ(forest.north),(forest.east-forest.west)*.485,(forest.south-forest.north)*1.02);
+  overview.fillStyle='#8a8067';
+  overview.fillRect(mapX(forest.west),mapZ(-85),190*.485,12.5*1.02);
   overview.fillStyle='#275b70';
-  overview.fillRect(mapX(coast.west),mapZ(coast.north),102*.655,86*1.02);
+  overview.fillRect(mapX(coast.west),mapZ(coast.north),102*.485,86*1.02);
   overview.fillStyle='#a38d68';
-  overview.fillRect(mapX(-250),mapZ(38),100*.655,86*1.02);
+  overview.fillRect(mapX(-250),mapZ(38),100*.485,86*1.02);
   overview.fillStyle='#d0b28d';
-  overview.fillRect(mapX(-282),mapZ(76),32*.655,8*1.02);
+  overview.fillRect(mapX(-282),mapZ(76),32*.485,8*1.02);
   for(const road of roads){
     overview.fillStyle='#36526a';
-    overview.fillRect(mapX(road-6.5),mapZ(-150),8.5,306);
-    overview.fillRect(mapX(-150),mapZ(road-6.5),196.5,13.3);
+    overview.fillRect(mapX(road-6.5),mapZ(-150),6.3,306);
+    overview.fillRect(mapX(-150),mapZ(road-6.5),145.5,13.3);
   }
-  overview.fillRect(mapX(-233),mapZ(75),54.4,10.2);
+  overview.fillRect(mapX(-233),mapZ(75),40.25,10.2);
   for(const block of layout){
     overview.fillStyle=block.park?'#356653':'#455e76';
-    overview.fillRect(mapX(block.x-12),mapZ(block.z-12),15.8,24.5);
+    overview.fillRect(mapX(block.x-12),mapZ(block.z-12),11.64,24.5);
   }
   const dot=(x,z,r,color)=>{
     overview.fillStyle=color;
@@ -1165,6 +1187,8 @@ const symbols=['Circle','Square','Triangle','Star'];
 const relayGym=venues.find(venue=>venue.kind==='gym');
 const relayHome=venues.find(venue=>venue.owner===0);
 const stages={
+  safariObserve:{target:{x:252,z:-104},detail:'Approach each of the three dinosaurs on foot and press F when Observe appears.'},
+  safariReport:{target:{x:201,z:-53.65},detail:'Return to the research desk inside Fernwild Visitor Center.',action:'File safari report'},
   buoyOut:{target:{x:-317,z:57},detail:'Board a watercraft at Sable Marina, then reach the outer buoy.'},
   buoyTurn:{target:{x:-322,z:104},detail:'Round the southern buoy on your boat.'},
   buoyHome:{target:{x:-273,z:89},detail:'Return to the marina approach to finish the delivery.'},
@@ -1181,8 +1205,12 @@ const stages={
   hospital:{target:{x:hospital.doorX,z:hospital.doorZ},detail:'Exit the ambulance and go through the hospital entrance.'},
   handoff:{target:reception,detail:'Speak to the receptionist to hand over the patient.',action:'Hand over patient'}
 };
-const jobNames={vault:'The Meridian Job',medical:'Emergency Run',duo:'Night Relay',harbor:'Sable Channel Run'};
+const jobNames={vault:'The Meridian Job',medical:'Emergency Run',duo:'Night Relay',harbor:'Sable Channel Run',safari:'Fernwild Safari Survey'};
 function jobTarget(){
+  if(job?.phase==='safariObserve'){
+    const next=safariSpecies.find(spec=>!job.sightings.has(spec.name));
+    if(next)return safari.animals.find(animal=>animal.spec===next).root.position;
+  }
   const target=stages[job?.phase]?.target;
   if(job?.phase==='board'&&!active)return ambulance.physics.position;
   if(target?.room&&indoors!==target.room)return {x:target.room.doorX,z:target.room.doorZ};
@@ -1190,7 +1218,7 @@ function jobTarget(){
 }
 function startJob(kind){
   if(race)return;
-  job={kind,phase:kind==='vault'?'bank':kind==='duo'?'duoSignal':kind==='harbor'?'buoyOut':'patient',time:0};
+  job={kind,phase:kind==='vault'?'bank':kind==='duo'?'duoSignal':kind==='harbor'?'buoyOut':kind==='safari'?'safariObserve':'patient',time:0,sightings:new Set()};
   if(kind==='duo'&&lead===2){lead=0;syncTeamLook();}
   jobResult='';
   onJobVenue(indoors);
@@ -1226,6 +1254,7 @@ $('start-vault').onclick=()=>startJob('vault');
 $('start-medical').onclick=()=>startJob('medical');
 $('start-duo').onclick=()=>startJob('duo');
 $('start-harbor').onclick=()=>startJob('harbor');
+$('start-safari').onclick=()=>startJob('safari');
 $('cancel-job').onclick=()=>{endJob('City job ended.');jobMenu.close();};
 function jobAction(){
   const stage=stages[job?.phase];
@@ -1233,7 +1262,9 @@ function jobAction(){
     distanceTo(stage.target.x,stage.target.z)<3;
 }
 function performJobAction(){
-  if(job.phase==='duoSignal'){
+  if(job.phase==='safariReport'){
+    endJob('Fernwild Safari Survey complete · +40 credits.',true);
+  }else if(job.phase==='duoSignal'){
     job.phase='duoParcel';
     teamMessage(campaign.memory==='Help first'?'Maya: You covered my shift. I’ll return the favour.':'Maya: Key secured. Your turn, Ari.');
   }else if(job.phase==='duoParcel'){
@@ -1301,7 +1332,7 @@ function showJobHud(){
   $('objective').textContent=jobNames[job.kind];
   $('detail').textContent=stage.lead!==undefined&&stage.lead!==lead?'Switch to '+looks[stage.lead].name+' with T. '+stage.detail:stage.detail;
   $('distance').textContent=indoors&&stage.target.room!==indoors?'Exit to street':Math.round(distanceTo(target.x,target.z))+' m';
-  $('route-status').textContent=job.time?Math.ceil(job.time)+' s left':'';
+  $('route-status').textContent=job.kind==='safari'?job.sightings.size+' / '+safariSpecies.length+' observed':job.time?Math.ceil(job.time)+' s left':'';
   marker.visible=!indoors||stage.target.room===indoors;
   marker.position.set(target.x,0,target.z);
 }
@@ -1574,7 +1605,7 @@ function spawnVehicle(model){
   const offsets=[0,Math.PI/2,-Math.PI/2,Math.PI,Math.PI/4,-Math.PI/4];
   const p=position();
   const point=offsets.map(offset=>({x:p.x+Math.sin(orbit+offset)*3.15,z:p.z+Math.cos(orbit+offset)*3.15}))
-    .find(({x,z})=>Math.max(Math.abs(x),Math.abs(z))<146&&
+    .find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<146||(inForest(x,z)&&Math.abs(z+80)<4))&&
       obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.1||Math.abs(x-mesh.position.x)>mesh.scale.x/2+1.6||
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+1.6)&&
       cars.every(car=>car===garageVehicle||distanceTo(x,z,car.physics.position)>3.1));
@@ -1609,6 +1640,24 @@ for(const model of models){
   button.append(desc);
   button.onclick=()=>spawnVehicle(model);
   $('garage-options').append(button);
+}
+let recorded=new Set();
+try{recorded=new Set(JSON.parse(localStorage.getItem('metroverse-safari'))||[]);}catch{}
+function safariSpot(){
+  if(active||paused||!inForest(position().x,position().z))return null;
+  return safari.observe(position(),job?.phase==='safariObserve'?job.sightings:recorded);
+}
+function recordSighting(animal){
+  const {name,info}=animal.spec;
+  recorded.add(name);
+  try{localStorage.setItem('metroverse-safari',JSON.stringify([...recorded]));}catch{}
+  if(job?.phase==='safariObserve'){
+    job.sightings.add(name);
+    if(job.sightings.size===safariSpecies.length)job.phase='safariReport';
+  }
+  lastTalk=localTime+8;
+  $('conversation').textContent='Logged '+name+' · '+info;
+  $('conversation').hidden=false;
 }
 const phone=$('phone'),activities=$('activities');
 const partners=[{x:2,z:10,venue:null},{x:-2,z:10,venue:null}];
@@ -1746,6 +1795,7 @@ function openPhone(){
   $('phone-condition').textContent='Energy '+Math.ceil(stats.energy)+'% · Hygiene '+Math.ceil(stats.hygiene)+'% · Fitness '+stats.fitness;
   $('phone-weather').textContent='Now '+weather()+' · '+forecast[next%4]+' forecast at '+String(next*6%24).padStart(2,'0')+':00';
   $('phone-money').textContent='Credits '+campaign.credits;
+  $('phone-safari').textContent='Field guide · '+(recorded.size?[...recorded].join(', '):'No sightings logged');
   $('phone-memory').textContent=campaign.memory?'Origin choice: '+campaign.memory:'Choose how your partnership began. This changes partner dialogue.';
   phone.showModal();
 }
@@ -1862,6 +1912,7 @@ function frame(time){
   updateLocals(playing?dt:0);
   updateTeam(playing?dt:0);
   renderCoast(sea,time/1000);
+  safari.tick(playing?dt:0,position());
   for(const boat of sea.boats){
     boat.rider.visible=boat===active&&view!==3;
     if(boat.rider.visible){dress(boat.rider,Number($('character').value));renderHuman(boat.rider,dt,{seated:true});}
@@ -1962,10 +2013,11 @@ function frame(time){
     }
     $('open-jobs').hidden=Boolean(race);
     const nearby=!active&&nearestCar();
+    const door=!active&&safari.doorNear(position());
     $('mode').textContent=active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
     $('speed').textContent=active?Math.round(Math.abs(active.speed)*(active.boat?1.94384:3.6))+(active.boat?' kn':' km/h'):'';
-    $('action').hidden=paused||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby);
-    $('action').textContent=race?'Race again · R':active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Exit car · E':nearby?.bike?'Mount bike · E':'Enter car · E';
+    $('action').hidden=paused||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door);
+    $('action').textContent=race?'Race again · R':door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Exit car · E':nearby?.bike?'Mount bike · E':'Enter car · E';
     $('boost').textContent=active?'Brake':'Sprint';
     $('jump').hidden=Boolean(active);
     $('condition').hidden=!active||Boolean(race);
@@ -1975,11 +2027,12 @@ function frame(time){
     const atGate=!job&&!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4;
     const jobPrompt=jobAction();
     const activity=activityAvailable();
+    const sighting=safariSpot();
     $('team-tools').hidden=paused||Boolean(active);
     $('hold-partner').textContent=following?'Hold · Y':'Follow · Y';
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
-    $('venue').hidden=paused||!(venue||atGate||race||jobPrompt||activity);
-    $('venue').textContent=jobPrompt?stages[job.phase].action+' · F':activity?'Activities · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
+    $('venue').hidden=paused||!(venue||atGate||race||jobPrompt||activity||sighting);
+    $('venue').textContent=jobPrompt?stages[job.phase].action+' · F':sighting?'Observe '+sighting.spec.name+' · F':activity?'Activities · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     const local=nearbyLocal();
     $('talk').hidden=paused||(!local&&!partnerNearby())||Boolean(active);
