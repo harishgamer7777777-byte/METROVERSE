@@ -779,7 +779,7 @@ const sea=buildCoast(scene,solid,body,C,sign);
 buildProving(scene,solid,body,C,box,sign);
 const airfield={name:'Westfield Airport',x:-78,z:-182};
 const airbase={name:'Westfield Air Guard Base',x:-78,z:-358};
-const apron={x:-78,z:-177};
+const apron={name:'Aircraft Spawn Apron',x:-78,z:-177};
 box(scene,-78,.055,-270,17,.07,205,0x363f49);
 for(let z=-172;z>-372;z-=8)box(scene,-78,.099,z,.20,.025,3.5,0xecdcb1);
 for(const x of [-86,-70])for(let z=-170;z>-374;z-=12)
@@ -1541,6 +1541,7 @@ const locations=[
   ...provingLocations,
   motorPark,
   airfield,
+  apron,
   airbase,
   foundryService,
   hillPin,
@@ -2151,7 +2152,8 @@ $('garage-search').addEventListener('keydown',event=>{
 });
 function spawnVehicle(model){
   if(model.aircraft&&(!inProving(position().x,position().z)||distanceTo(apron.x,apron.z)>16)){
-    $('garage-status').textContent='Spawn aircraft at the Westfield Airport apron.';
+    selectWaypoint(locations.find(location=>location.name===apron.name));
+    $('garage-status').textContent='Aircraft spawn spot marked. Close the garage, follow the mint marker, then open the garage again.';
     return;
   }
   if(!garageAccess(model)){
