@@ -53,16 +53,25 @@ function random() {
 }
 const windows = [];
 const layout = [];
+const stripes = [];
 const roads = [-120,-80,-40,0,40,80,120];
 for (const n of roads) {
   box(scene,n,0.005,0,13,0.02,300,0x253440);
   box(scene,0,0.007,n,300,0.02,13,0x253440);
   for (let q=-147;q<149;q+=4) {
     if (roads.some(r=>Math.abs(q-r)<8)) continue;
-    box(scene,n,0.023,q,0.12,0.015,1.8,0xdbad65);
-    box(scene,q,0.026,n,1.8,0.015,0.12,0xdbad65);
+    stripes.push([n,q,.12,1.8],[q,n,1.8,.12]);
   }
 }
+const laneMarkings = new T.InstancedMesh(cube,material(0xdbad65),stripes.length);
+const stripeTransform = new T.Object3D();
+stripes.forEach(([x,z,w,d],index)=>{
+  stripeTransform.position.set(x,.026,z);
+  stripeTransform.scale.set(w,.015,d);
+  stripeTransform.updateMatrix();
+  laneMarkings.setMatrixAt(index,stripeTransform.matrix);
+});
+scene.add(laneMarkings);
 const treeTop = new T.IcosahedronGeometry(2,1);
 for (let i=0;i<roads.length-1;i++) for (let j=0;j<roads.length-1;j++) {
   const x=roads[i]+20,z=roads[j]+20;
@@ -269,7 +278,7 @@ function move(dt){
   if(active){
     const car=active;
     car.speed=T.MathUtils.clamp(car.speed+forward*dt*14,-8,27);
-    car.speed*=Math.exp(-dt*(boost?8:forward?.32:1.45));
+    car.speed*=Math.exp(-dt*(boost?8:forward ? .32 : 1.45));
     const turn=right*dt*1.85*T.MathUtils.clamp(car.speed/4,-1,1);
     car.heading-=turn;
     orbit-=turn;
