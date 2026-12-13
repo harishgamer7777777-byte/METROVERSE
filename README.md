@@ -90,6 +90,10 @@ A new fictional wanted incident starts with a nine-second response countdown. Ex
 
 Signal phases alternate by direction and include a pedestrian window. Ten AI cars use the central and outer loops, slow at amber or red signals, and yield to nearby vehicles and the player. A pedestrian crosses at the Circuit Gate junction during its walk phase.
 
+## North Proving Grounds
+
+Drive north out of downtown on the central road. The connected district contains the Velocity Straight with a browser-saved speed trap, a marked Skid Circle, and two physics ramps in Launch Alley. All four locations appear on the map.
+
 ## Development checklist
 
 Complete denotes a playable baseline for the named subsystem. Partial denotes an implemented subset of the full design brief.

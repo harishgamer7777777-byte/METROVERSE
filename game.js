@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { proving, provingLocations, inProving, buildProving } from './proving-ground.js';
 import { phaseAt, signalAhead, buildSignals } from './traffic-signals.js';
 import { buildHome, housePin, bay } from './home.js';
 import { buildTower, towerLocation, towerStops } from './tower.js';
@@ -63,7 +64,8 @@ for (const sign of [-1,1]) {
     solid(-extent,1,-39,1,2,222,0x547482);
     solid(-extent,1,119,1,2,62,0x547482);
   }
-  solid(0,1,sign*extent,301,2,1,0x547482);
+  if(sign>0)solid(0,1,extent,301,2,1,0x547482);
+  else for(const x of [-79.5,79.5])solid(x,1,-extent,141,2,1,0x547482);
 }
 let seed=49;
 function random() {
@@ -609,6 +611,7 @@ for(const side of [-1,1]){
 }
 cars.push(ambulance);
 const sea=buildCoast(scene,solid,body,C,sign);
+buildProving(scene,solid,body,C,box,sign);
 const safari=createForest(scene,solid,body,C,sign,obstacles);
 for(const boat of sea.boats){
   boat.rider=avatar.clone(true);
@@ -780,7 +783,7 @@ function isRoadCar(car){return Boolean(car&&!car.bike&&!car.boat);}
 function beginTransfer(car,direction){
   if(Math.abs(car.speed)>1.6){sayCombat('Stop the car before using the driver door');return;}
   const from=direction==='exit'?driverSeat(car):player.position;
-  const safe=(x,z)=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z))&&
+  const safe=(x,z)=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z))&&
     !isWater(x,z)&&obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.22||
       Math.abs(x-mesh.position.x)>mesh.scale.x/2+.39||Math.abs(z-mesh.position.z)>mesh.scale.z/2+.39)&&
     cars.every(other=>other===car||Math.hypot(x-other.physics.position.x,z-other.physics.position.z)>1.62);
@@ -839,7 +842,7 @@ function interact(){
       x:physics.position.x+(side?Math.cos(heading)*side*2.1:-Math.sin(heading)*2.65),
       z:physics.position.z+(side?-Math.sin(heading)*side*2.1:-Math.cos(heading)*2.65)
     }));
-    const spot=options.find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)) &&
+    const spot=options.find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z)) &&
       obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.22||Math.abs(x-mesh.position.x)>mesh.scale.x/2+.53 ||
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+.53) &&
       cars.every(car=>car===active||Math.hypot(x-car.physics.position.x,z-car.physics.position.z)>2.4));
@@ -1086,6 +1089,11 @@ function drawMap(){
   const mx=x=>85+(x-p.x)*scale, mz=z=>85+(z-p.z)*scale;
   minimap.fillStyle='#172635';
   minimap.fillRect(0,0,170,170);
+  minimap.fillStyle='#4b675c';
+  minimap.fillRect(mx(proving.left),mz(proving.north),192*scale,239*scale);
+  minimap.fillStyle='#a5a99a';
+  minimap.fillRect(mx(-8.5),mz(-383),17*scale,234*scale);
+  minimap.fillRect(mx(-76),mz(-278.5),153*scale,13*scale);
   minimap.fillStyle='#365941';
   minimap.fillRect(mx(forest.west),mz(forest.north),(forest.east-forest.west)*scale,(forest.south-forest.north)*scale);
   minimap.fillStyle='#a69370';
@@ -1171,6 +1179,7 @@ const locations=[
   ...ramps,
   ...coastalLocations,
   ...forestLocations,
+  ...provingLocations,
   towerLocation,
   housePin,
   {name:'Downtown Spawn',x:0,z:10},
@@ -1197,7 +1206,9 @@ $('clear-waypoint').onclick=()=>selectWaypoint(null);
 function drawRoute(ctx,p,target,mapX,mapZ){
   const nearest=value=>roads.reduce((best,road)=>Math.abs(value-road)<Math.abs(value-best)?road:best);
   const startRoad=nearest(p.z),endRoad=nearest(target.z),vertical=nearest(target.x);
-  const route=p.x>149&&target.x>149?[[p.x,-80],[target.x,-80],[target.x,target.z]]:target.x>149?
+  const route=p.z<-150&&target.z<-150?[[target.x,target.z]]:target.z<-150?
+    [[p.x,startRoad],[0,startRoad],[0,-150],[0,target.z],[target.x,target.z]]:p.z<-150?
+    [[0,p.z],[0,-120],[vertical,-120],[vertical,endRoad],[target.x,target.z]]:p.x>149&&target.x>149?[[p.x,-80],[target.x,-80],[target.x,target.z]]:target.x>149?
     [[p.x,startRoad],[120,startRoad],[120,-80],[target.x,-80],[target.x,target.z]]:p.x>149?
     [[p.x,-80],[120,-80],[120,endRoad],[target.x,endRoad],[target.x,target.z]]:p.x<-149&&target.x<-149?[[target.x,target.z]]:target.x<-149?
     [[p.x,startRoad],[-120,startRoad],[-120,80],[-150,80],[-230,80],[target.x,target.z]]:p.x<-149?
@@ -1211,28 +1222,33 @@ function drawRoute(ctx,p,target,mapX,mapZ){
   ctx.stroke();
 }
 function drawOverview(){
-  const mapX=value=>203+value*.315,mapZ=value=>180+value*1.02;
+  const mapX=value=>203+value*.315,mapZ=value=>253+value*.61;
   overview.fillStyle='#142233';
   overview.fillRect(0,0,360,360);
+  overview.fillStyle='#4b675c';
+  overview.fillRect(mapX(proving.left),mapZ(proving.north),192*.315,239*.61);
+  overview.fillStyle='#a5a99a';
+  overview.fillRect(mapX(-8.5),mapZ(-383),17*.315,234*.61);
+  overview.fillRect(mapX(-76),mapZ(-278.5),153*.315,13*.61);
   overview.fillStyle='#324f36';
-  overview.fillRect(mapX(forest.west),mapZ(forest.north),(forest.east-forest.west)*.315,(forest.south-forest.north)*1.02);
+  overview.fillRect(mapX(forest.west),mapZ(forest.north),(forest.east-forest.west)*.315,(forest.south-forest.north)*.61);
   overview.fillStyle='#8a8067';
-  overview.fillRect(mapX(forest.west),mapZ(-85),(forest.east-forest.west)*.315,12.5*1.02);
+  overview.fillRect(mapX(forest.west),mapZ(-85),(forest.east-forest.west)*.315,12.5*.61);
   overview.fillStyle='#275b70';
-  overview.fillRect(mapX(coast.west),mapZ(coast.north),(coast.edge-coast.west)*.315,86*1.02);
+  overview.fillRect(mapX(coast.west),mapZ(coast.north),(coast.edge-coast.west)*.315,86*.61);
   overview.fillStyle='#a38d68';
-  overview.fillRect(mapX(-250),mapZ(38),100*.315,86*1.02);
+  overview.fillRect(mapX(-250),mapZ(38),100*.315,86*.61);
   overview.fillStyle='#d0b28d';
-  overview.fillRect(mapX(-282),mapZ(76),32*.315,8*1.02);
+  overview.fillRect(mapX(-282),mapZ(76),32*.315,8*.61);
   for(const road of roads){
     overview.fillStyle='#36526a';
-    overview.fillRect(mapX(road-6.5),mapZ(-150),4.1,306);
-    overview.fillRect(mapX(-150),mapZ(road-6.5),94.5,13.3);
+    overview.fillRect(mapX(road-6.5),mapZ(-150),4.1,183);
+    overview.fillRect(mapX(-150),mapZ(road-6.5),94.5,8);
   }
-  overview.fillRect(mapX(-233),mapZ(75),26.15,10.2);
+  overview.fillRect(mapX(-233),mapZ(75),26.15,6.2);
   for(const block of layout){
     overview.fillStyle=block.park?'#356653':'#455e76';
-    overview.fillRect(mapX(block.x-12),mapZ(block.z-12),7.56,24.5);
+    overview.fillRect(mapX(block.x-12),mapZ(block.z-12),7.56,14.64);
   }
   const dot=(x,z,r,color)=>{
     overview.fillStyle=color;
@@ -1762,7 +1778,7 @@ function spawnVehicle(model){
   const offsets=[0,Math.PI/2,-Math.PI/2,Math.PI,Math.PI/4,-Math.PI/4];
   const p=position();
   const point=offsets.map(offset=>({x:p.x+Math.sin(orbit+offset)*3.15,z:p.z+Math.cos(orbit+offset)*3.15}))
-    .find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<146||(inForest(x,z)&&Math.abs(z+80)<4))&&
+    .find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<146||(inForest(x,z)&&Math.abs(z+80)<4)||inProving(x,z))&&
       obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.1||Math.abs(x-mesh.position.x)>mesh.scale.x/2+1.6||
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+1.6)&&
       cars.every(car=>car===garageVehicle||distanceTo(x,z,car.physics.position)>3.1));
@@ -2088,6 +2104,24 @@ const crossingWalker=avatar.clone(true);
 dress(crossingWalker,1);
 crossingWalker.children.at(-1).visible=false;
 scene.add(crossingWalker);
+let trapApproach=null,trapRecord=0;
+try{trapRecord=Number(localStorage.getItem('hpx-speed-trap'))||0;}catch{}
+function tickSpeedTrap(){
+  if(!active||active.boat||Math.abs(position().x)>8.5||position().z>-290){
+    trapApproach=null;
+    return;
+  }
+  const z=position().z;
+  if(trapApproach!==null&&(trapApproach+338)*(z+338)<=0&&Math.abs(trapApproach-z)>.02){
+    const kmh=Math.round(Math.abs(active.speed)*3.6);
+    if(kmh>trapRecord){
+      trapRecord=kmh;
+      try{localStorage.setItem('hpx-speed-trap',String(kmh));}catch{}
+    }
+    sayCombat('Speed trap: '+kmh+' km/h · Best '+trapRecord+' km/h');
+  }
+  trapApproach=z;
+}
 let renderer;
 try{
   renderer=new T.WebGLRenderer({canvas:$('world'),antialias:devicePixelRatio<1.6,powerPreference:'high-performance'});
@@ -2125,6 +2159,7 @@ function frame(time){
     if(transfer)tickTransfer(dt);
     else if(!tower.riding()&&(!race||race.time>=0))move(dt);
     if(race)updateRace(dt);else updateJob(dt);
+    tickSpeedTrap();
     updatePatrol(dt);
     hour=(hour+dt/14)%24;
   }
