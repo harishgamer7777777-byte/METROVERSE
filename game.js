@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { buildHome, housePin, bay } from './home.js';
 import { buildTower, towerLocation, towerStops } from './tower.js';
 import { dressStreets, asphaltSurface } from './streetscape.js';
 import { cityPatrolZone, patrolSpawn, closestRoadNode, steerPatrol } from './road-pursuit.js';
@@ -160,7 +161,7 @@ for (let i=0;i<roads.length-1;i++) for (let j=0;j<roads.length-1;j++) {
     lamps.push(box(scene,x-11,4.12,z-10.78,.46,.16,.74,0xe6d29b,0x544222));
   }
   const venue=venues.find(candidate=>candidate.x===x&&candidate.z===z);
-  const towerBlock=x===60&&z===-20;
+  const towerBlock=(x===60&&z===-20)||(x===20&&z===-60);
   const park=!towerBlock&&!venue&&(i+2*j)%7===0;
   layout.push({x,z,park});
   box(scene,x,0.08,z,26.7,0.16,26.7,park?0x50735b:0x8b9da6);
@@ -206,6 +207,7 @@ windows.forEach(([x,y,z,w,h,d],index)=>{
 scene.add(glass);
 dressStreets(scene,roads,layout);
 const tower=buildTower(scene,solid,body,C,box,sign);
+const home=buildHome(scene,solid,body,C,box,sign);
 
 function actorShape(radius) {
   return new C.Sphere(radius);
@@ -449,6 +451,8 @@ function availableVenue(){
 function useVenue(){
   if(paused)return;
   if(tower.riding())return;
+  const homeAction=homePrompt();
+  if(homeAction){performHomeAction(homeAction);return;}
   if(jobAction()){performJobAction();return;}
   if(!active&&tower.request(position()))return;
   const sighting=safariSpot();
@@ -480,7 +484,9 @@ function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
   scene.add(mesh);
   if(visualOnly){mesh.visible=false;return {mesh};}
   const physics=body(x,1.12,z,new C.Box(new C.Vec3(1.03,.63,1.86)),920);
-  return vehicleDynamics(mesh,physics,heading);
+  const car=vehicleDynamics(mesh,physics,heading);
+  car.modelSpec={color,variant};
+  return car;
 }
 function vehicleDynamics(mesh,physics,heading,bike=false){
   physics.linearDamping=.05;
@@ -802,6 +808,7 @@ function cancelTransfer(){
 }
 function interact(){
   if(paused||race||transfer||tower.riding())return;
+  if(!active&&home.atEntry(position())){home.toggleEntry(position());return;}
   if(!active&&tower.doorNear(position())){tower.toggleDoor(position());return;}
   if(isRoadCar(active)){if(!active.airborne)beginTransfer(active,'exit');return;}
   if(!active&&!safari.doorNear(position())){
@@ -1149,6 +1156,7 @@ const locations=[
   ...coastalLocations,
   ...forestLocations,
   towerLocation,
+  housePin,
   {name:'Downtown Spawn',x:0,z:10},
   {name:'North Riverside',x:80,z:-80},
   {name:'East Avenue',x:58,z:0},
@@ -1673,7 +1681,49 @@ function showCombatHud(){
     (noticeClock?(wanted?' · ':'')+combatNotice:'');
 }
 const garage=$('garage');
-let garageVehicle=null;
+let garageVehicle=null,homeStoredCar=null;
+const parkingKey='hpx-home-parking';
+function homePrompt(){
+  if(paused||race||indoors||transfer||tower.riding())return '';
+  if(active&&isRoadCar(active)&&active!==ambulance&&home.parked(position())&&Math.abs(active.speed)<.8)return 'park';
+  if(home.atGarage(position()))return 'shutter';
+  if(!active&&home.atBed(position()))return 'rest';
+  return '';
+}
+function performHomeAction(action){
+  if(action==='shutter'){
+    home.toggleGarage(position());
+    return;
+  }
+  if(action==='rest'){
+    profile().energy=100;
+    profile().hygiene=100;
+    saveCampaign();
+    sayCombat('Rested at home · progress saved');
+    return;
+  }
+  const car=active;
+  const p=position();
+  const state={...car.modelSpec,name:car.name||'Road car',x:p.x,z:p.z,heading:car.heading,condition:car.condition,top:car.top,accel:car.accel};
+  try{
+    localStorage.setItem(parkingKey,JSON.stringify(state));
+    homeStoredCar=car;
+    saveCampaign();
+    sayCombat('Vehicle saved in your home garage');
+  }catch{sayCombat('Browser storage is unavailable');}
+}
+try{
+  const saved=JSON.parse(localStorage.getItem(parkingKey));
+  if(saved&&home.parked(saved)&&[saved.x,saved.z,saved.heading,saved.color].every(Number.isFinite)){
+    homeStoredCar=makeCar(saved.x,saved.z,saved.color,saved.heading,false,saved.variant);
+    homeStoredCar.name=saved.name;
+    homeStoredCar.condition=T.MathUtils.clamp(saved.condition||100,15,100);
+    homeStoredCar.top=T.MathUtils.clamp(saved.top||27,15,45);
+    homeStoredCar.accel=T.MathUtils.clamp(saved.accel||14,6,25);
+    homeStoredCar.physics.quaternion.setFromEuler(0,saved.heading,0);
+    cars.push(homeStoredCar);
+  }
+}catch{}
 function openGarage(){
   if(paused||active||transfer||race||garage.open)return;
   keys.clear();
@@ -1697,7 +1747,7 @@ function spawnVehicle(model){
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+1.6)&&
       cars.every(car=>car===garageVehicle||distanceTo(x,z,car.physics.position)>3.1));
   if(!point){$('garage-status').textContent='There is no room beside you. Move into an open street.';return;}
-  if(garageVehicle){
+  if(garageVehicle&&garageVehicle!==homeStoredCar){
     cars.splice(cars.indexOf(garageVehicle),1);
     world.removeBody(garageVehicle.physics);
     scene.remove(garageVehicle.mesh);
@@ -1709,6 +1759,7 @@ function spawnVehicle(model){
     makeCar(point.x,point.z,color,orbit,false,model.variant);
   if(paint&&partnerNearby())addBond(1);
   vehicle.name=model.name;
+  vehicle.modelSpec={color,variant:model.variant};
   vehicle.top=model.top;
   vehicle.accel=model.accel;
   vehicle.physics.quaternion.setFromEuler(0,orbit,0);
@@ -2044,6 +2095,7 @@ function frame(time){
     }
     if(!race)updateTraffic(dt);
     updateCruisers(dt);
+    if(home.tick(dt,position()))world.broadphase.dirty=true;
     tower.tick(dt,player);
     world.broadphase.dirty=true;
     if(transfer)tickTransfer(dt);
@@ -2054,6 +2106,7 @@ function frame(time){
   }
   updateLocals(playing?dt:0);
   updateTeam(playing?dt:0);
+  if(!playing)home.tick(0,position());
   renderCoast(sea,time/1000);
   safari.tick(playing?dt:0,position());
   for(const boat of sea.boats){
@@ -2147,7 +2200,7 @@ function frame(time){
     }else eye.set(p.x,(active?1.65:1.7)+jumpHeight,p.z);
     focus.set(eye.x+Math.sin(orbit)*15,eye.y+(pitch-.42)*8,eye.z+Math.cos(orbit)*15);
   }else{
-    const reach=transfer?4.1:faceView?(active?7:2.7):(safari.inside(p)||tower.inside(p))?3.4:view===1?14:active?9.5:6.5;
+    const reach=transfer?4.1:faceView?(active?7:2.7):(safari.inside(p)||tower.inside(p)||home.inHouse(p))?3.4:view===1?14:active?9.5:6.5;
     if(faceView){
       const heading=(active?.heading??facing)+.12;
       delta.set(Math.sin(heading),.12,Math.cos(heading)).normalize();
@@ -2169,14 +2222,16 @@ function frame(time){
     }
     $('open-jobs').hidden=Boolean(race);
     const nearby=!active&&nearestCar();
+    const homeDoor=!active&&home.atEntry(position());
+    const homeAction=homePrompt();
     const towerDoor=!active&&tower.doorNear(position());
     const door=!active&&safari.doorNear(position());
     const lift=!active&&!tower.riding()&&tower.onDeck(position());
     const callLift=!active&&tower.canCall(position());
     $('mode').textContent=transfer?(transferPose?.label||'Driver door'):active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
     $('speed').textContent=active?Math.round(Math.abs(active.speed)*(active.boat?1.94384:3.6))+(active.boat?' kn':' km/h'):'';
-    $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door&&!towerDoor);
-    $('action').textContent=race?'Race again · R':towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
+    $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door&&!towerDoor&&!homeDoor);
+    $('action').textContent=race?'Race again · R':homeDoor?(home.doorOpen()?'Close home door · E':'Open home door · E'):towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
     $('boost').textContent=active?'Brake':'Sprint';
     $('jump').hidden=Boolean(active);
     $('condition').hidden=!active||Boolean(race);
@@ -2190,8 +2245,8 @@ function frame(time){
     $('team-tools').hidden=paused||Boolean(active);
     $('hold-partner').textContent=following?'Hold · Y':'Follow · Y';
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
-    $('venue').hidden=paused||!(venue||atGate||race||jobPrompt||activity||sighting||lift||callLift);
-    $('venue').textContent=jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?'Activities · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
+    $('venue').hidden=paused||!(venue||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
+    $('venue').textContent=homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?'Activities · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     const local=nearbyLocal();
     $('talk').hidden=paused||(!local&&!partnerNearby())||Boolean(active);

@@ -76,6 +76,10 @@ The current WebGL build has six resolution presets. Settings and game saves are 
 
 Follow Harborline Tower on the map. Press E at the glass entrance. Walk onto the lift at the rear right of the lobby and press F to ride between the lobby, office and roof. When the lift is on another floor, stand just outside the shaft and press F to call it. Start Downtown Office Delivery in Jobs to collect a parcel downstairs and deliver it upstairs for 40 credits.
 
+## HPX House and garage
+
+Find HPX House & Garage on the map. Press E at the house door or F near the garage shutter. Park a road car in the marked bay, hold Space to stop, and press F to save it. The parked vehicle is restored on your next visit on the same browser and address. The bedroom provides a rest-and-save action. The garage stores one road car.
+
 ## Development checklist
 
 Complete denotes a playable baseline for the named subsystem. Partial denotes an implemented subset of the full design brief.
