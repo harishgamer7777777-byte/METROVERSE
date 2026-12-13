@@ -78,7 +78,9 @@ const venues = [
   { name:'Central Metro',x:20,z:20,doorX:20,doorZ:8,kind:'metro',color:0x209a9d },
   { name:'Meridian Bank',x:20,z:-20,doorX:20,doorZ:-8,kind:'bank',color:0xb19d78 },
   { name:'Lumen Jewellery',x:-20,z:20,doorX:-20,doorZ:8,kind:'jewellery',color:0x805292 },
-  { name:'Your Apartment',x:-20,z:-20,doorX:-20,doorZ:-8,kind:'home',color:0x674f73 },
+  { name:'Ari’s Apartment',district:'West of downtown',owner:0,x:-20,z:-20,doorX:-20,doorZ:-8,kind:'home',color:0x674f73 },
+  { name:'Maya’s Loft',district:'East Avenue',owner:1,x:60,z:20,doorX:60,doorZ:8,kind:'home',color:0x97654f },
+  { name:'Kai’s Townhouse',district:'West End',owner:2,x:-60,z:-20,doorX:-60,doorZ:-8,kind:'home',color:0x575686 },
   { name:'Harbor Metro',x:100,z:-100,doorX:100,doorZ:-88,kind:'metro',color:0x1a8391 }
 ];
 function sign(text,x,y,z,rotation,width=13) {
@@ -177,25 +179,96 @@ box(avatar,0,1.18,0,.49,.48,.46,0xe7b194);
 box(avatar,0,1.4,0,.55,.14,.51,0x202a40);
 const legs=[-.2,.2].map(x=>box(avatar,x,.06,0,.29,.55,.29,0x192d4d));
 for(const x of [-.44,.44]) box(avatar,x,.59,0,.16,.61,.22,0x35d4ab);
-const looks=[[0x35d4ab,0xe7b194,0x202a40],[0xe98761,0xa46c50,0x241f2a],[0x8f9bff,0xc48969,0x292428]];
-function dress(mesh,index) {
-  const [shirt,skin,hair]=looks[index]||looks[0];
-  for(const part of [0,5,6])mesh.children[part].material=material(shirt);
-  mesh.children[1].material=material(skin);
-  mesh.children[2].material=material(hair);
+const looks=[
+  {name:'Ari',shirt:0x35d4ab,skin:'#e7b194',hair:'#202a40',eyes:'#593c2c',style:0},
+  {name:'Maya',shirt:0xe98761,skin:'#ad745a',hair:'#241f2a',eyes:'#312527',style:1},
+  {name:'Kai',shirt:0x8f9bff,skin:'#ca9071',hair:'#292428',eyes:'#3e514f',style:2}
+];
+function paintFace(ctx,look,portrait=false){
+  ctx.save();
+  ctx.scale(ctx.canvas.width/80,ctx.canvas.height/80);
+  ctx.fillStyle=portrait?'#20364a':look.skin;
+  ctx.fillRect(0,0,80,80);
+  const ellipse=(x,y,w,h,color)=>{
+    ctx.beginPath();
+    ctx.ellipse(x,y,w,h,0,0,Math.PI*2);
+    ctx.fillStyle=color;
+    ctx.fill();
+  };
+  if(portrait){
+    ellipse(40,83,33,25,'#'+look.shirt.toString(16));
+    ellipse(40,40,29,35,look.skin);
+  }
+  ctx.fillStyle=look.hair;
+  ctx.beginPath();
+  if(look.style===1){
+    ctx.moveTo(12,55);ctx.quadraticCurveTo(1,5,33,5);ctx.quadraticCurveTo(79,-3,70,59);
+    ctx.lineTo(62,30);ctx.quadraticCurveTo(38,28,34,15);ctx.lineTo(19,33);
+  }else{
+    ctx.moveTo(11,32);ctx.lineTo(10,14);ctx.quadraticCurveTo(24,0,64,7);
+    ctx.lineTo(71,26);ctx.lineTo(56,19);ctx.lineTo(look.style===2?28:35,28);ctx.lineTo(24,18);
+  }
+  ctx.closePath();
+  ctx.fill();
+  for(const x of [27,53]){
+    ellipse(x,41,7,4.5,'#f9eee5');
+    ellipse(x,41,3.3,4.1,look.eyes);
+    ellipse(x+1,39.5,1.15,1.15,'#fffdfa');
+    ctx.fillStyle=look.hair;
+    ctx.fillRect(x-6,33,12,2);
+  }
+  if(look.style===2){
+    ctx.strokeStyle='#263244';
+    ctx.lineWidth=2;
+    ctx.strokeRect(18,35,18,13);
+    ctx.strokeRect(44,35,18,13);
+    ctx.beginPath();ctx.moveTo(36,39);ctx.lineTo(44,39);ctx.stroke();
+  }
+  ellipse(40,53,3.3,1.6,'#92533f');
+  ctx.strokeStyle='#683c36';
+  ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(32,60);ctx.quadraticCurveTo(40,66,49,59);ctx.stroke();
+  if(look.style===0)for(const [x,y] of [[20,50],[23,53],[26,51],[54,51],[57,53],[60,50]])ellipse(x,y,1,1,'#985742');
+  ctx.restore();
 }
+const faces=looks.map(look=>{
+  const canvas=document.createElement('canvas');
+  canvas.width=128;
+  canvas.height=128;
+  paintFace(canvas.getContext('2d'),look);
+  const texture=new T.CanvasTexture(canvas);
+  texture.colorSpace=T.SRGBColorSpace;
+  return new T.MeshBasicMaterial({map:texture});
+});
+const facePanel=new T.Mesh(new T.PlaneGeometry(.46,.46),faces[0]);
+facePanel.position.set(0,1.18,.234);
+avatar.add(facePanel);
+function dress(mesh,index) {
+  const look=looks[index]||looks[0];
+  for(const part of [0,5,6])mesh.children[part].material=material(look.shirt);
+  mesh.children[1].material=material(look.skin);
+  mesh.children[2].material=material(look.hair);
+  mesh.children[7].material=faces[index]||faces[0];
+}
+const portrait=$('portrait').getContext('2d');
 try{$('character').value=localStorage.getItem('metroverse-character')||'0';}catch{}
 function chooseCharacter(){
-  dress(avatar,Number($('character').value));
-  try{localStorage.setItem('metroverse-character',$('character').value);}catch{}
+  const index=Number($('character').value);
+  const look=looks[index]||looks[0];
+  const home=venues.find(venue=>venue.owner===index)||venues.find(venue=>venue.owner===0);
+  dress(avatar,index);
+  paintFace(portrait,look,true);
+  $('portrait').setAttribute('aria-label',look.name+' portrait');
+  $('home-preview').textContent=home.name+' · '+home.district;
+  try{localStorage.setItem('metroverse-character',String(index));}catch{}
 }
 $('character').onchange=chooseCharacter;
 chooseCharacter();
 
 for(const [index,venue] of venues.entries()){
   if(venue.kind==='metro')continue;
-  const x=165+index*26;
-  const z=-20;
+  const x=173+(index%3)*25;
+  const z=-20+Math.floor(index/3)*25;
   venue.room={x,z};
   solid(x,-.25,z,19,.5,17,0xbac2bd);
   solid(x,2,z-8.5,19,4,.6,0x5a6f82);
@@ -277,7 +350,10 @@ const cars=[
 const tasks=[
   {title:'First dispatch',detail:'Walk into the pickup beacon.',x:0,z:26},
   {title:'Cross-town courier',detail:'Drive through the beacon on East Avenue.',x:58,z:0,car:true},
-  {title:'Riverside relay',detail:'Deliver the package to the north checkpoint.',x:80,z:-80}
+  {title:'Riverside relay',detail:'Deliver the package to the north checkpoint.',x:80,z:-80},
+  {title:'Midnight circuit',limit:64,mode:'car',route:[[80,-40],[40,-40],[40,40],[-40,40],[-40,0]]},
+  {title:'Park courier sprint',limit:62,mode:'foot',route:[[-40,0],[-40,-40],[0,-40],[0,0],[20,8]]},
+  {title:'Last train delivery',limit:82,mode:'foot',route:[[20,8],[100,-88,'Ride from Central Metro to Harbor Metro.'],[120,-80],[120,-40],[80,-40],[80,0]]}
 ];
 const marker=new T.Group();
 const beam = new T.Mesh(new T.CylinderGeometry(1.65,2.55,7,16,1,true),new T.MeshBasicMaterial({color:0xffbe52,transparent:true,opacity:.22,side:T.DoubleSide,depthWrite:false}));
@@ -288,9 +364,11 @@ ring.rotation.x=-Math.PI/2;
 ring.position.y=.09;
 marker.add(ring);
 scene.add(marker);
-let mission=0;
+let mission=0,checkpoint=0,remaining=0,retry=false;
 try{mission=Math.min(tasks.length,Math.max(0,Number.parseInt(localStorage.getItem('metroverse-mission'),10)||0));}catch{}
 let active=null,paused=true,started=false,orbit=0,pitch=.42,facing=0,hour=8,steps=0;
+let view=0,waypoint=null;
+const cameraViews=['Chase','Wide','Face','First person'];
 const keys=new Set();
 const pointerKeys=new Map();
 const nowDown=(...codes)=>codes.some(code=>keys.has(code)||[...pointerKeys.values()].includes(code));
@@ -327,6 +405,9 @@ function interact(){
 }
 function reset(){
   indoors=null;
+  checkpoint=0;
+  remaining=0;
+  retry=false;
   if(active){
     const car=active;
     car.physics.position.set(3,1.12,10);
@@ -354,13 +435,29 @@ function setPaused(value){
 $('start').onclick=()=>{started=true;setPaused(false)};
 $('pause').onclick=()=>setPaused(true);
 $('action').onclick=interact;
+function cycleView(){
+  view=(view+1)%cameraViews.length;
+  $('camera-view').textContent=cameraViews[view];
+  $('camera-view').setAttribute('aria-label','Change camera view: '+cameraViews[view]);
+}
+$('camera-view').onclick=cycleView;
+const mapDialog=$('city-map');
+$('open-map').onclick=()=>{
+  keys.clear();
+  pointerKeys.clear();
+  drawOverview();
+  mapDialog.showModal();
+};
 window.addEventListener('keydown',event=>{
+  if(mapDialog.open||$('room').open)return;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code)&&!paused)event.preventDefault();
   keys.add(event.code);
   if(event.repeat)return;
   if(event.code==='Escape'&&started)setPaused(!paused);
   if(event.code==='KeyE')interact();
   if(event.code==='KeyF')useVenue();
+  if(event.code==='KeyC'&&!paused)cycleView();
+  if(event.code==='KeyM'&&!paused)$('open-map').click();
   if(event.code==='KeyR'&&!paused)reset();
 });
 window.addEventListener('keyup',event=>keys.delete(event.code));
@@ -390,19 +487,42 @@ $('world').onpointermove=event=>{
 };
 $('world').onlostpointercapture=()=>{drag=null};
 
+function objective(){
+  const task=tasks[mission];
+  if(!task?.route)return task;
+  const [x,z,hint]=task.route[checkpoint];
+  return {x,z,hint,car:task.mode==='car',foot:task.mode==='foot'};
+}
 function updateMissions(){
   const task=tasks[mission];
-  if(task&&distanceTo(task.x,task.z)<3.6&&(!task.car||active)){
-    mission++;
-    try{localStorage.setItem('metroverse-mission',mission)}catch{}
+  const target=objective();
+  if(!paused&&!mapDialog.open&&target&&distanceTo(target.x,target.z)<(task.route?5:3.6)&&
+      (!target.car||active)&&(!target.foot||!active)){
+    if(task.route&&checkpoint<task.route.length-1){
+      if(!checkpoint){
+        remaining=task.limit;
+        if(task.title==='Midnight circuit')hour=23;
+      }
+      checkpoint++;
+      retry=false;
+    }else{
+      mission++;
+      checkpoint=0;
+      remaining=0;
+      retry=false;
+      try{localStorage.setItem('metroverse-mission',String(mission));}catch{}
+    }
   }
   const next=tasks[mission];
-  marker.visible=Boolean(next)&&!indoors;
-  if(next)marker.position.set(next.x,0,next.z);
-  $('progress').textContent=next?'MISSION 0'+(mission+1)+' / 03':'3 / 3 DISPATCHES';
-  $('objective').textContent=next?.title||'All dispatches delivered';
-  $('detail').textContent=next?.detail||'The city is yours to explore.';
-  $('distance').textContent=next?Math.round(distanceTo(next.x,next.z))+' m':'';
+  const point=objective();
+  marker.visible=Boolean(point)&&!indoors;
+  if(point)marker.position.set(point.x,0,point.z);
+  $('progress').textContent=next?'MISSION '+String(mission+1).padStart(2,'0')+' / 06':'6 / 6 MISSIONS';
+  $('objective').textContent=next?.title||'All six missions complete';
+  $('detail').textContent=point?.hint||next?.detail||(point?(point.car?'Drive through the amber checkpoint.':'Reach the amber checkpoint on foot.'):'Free roam is open.');
+  $('distance').textContent=point&&!indoors?Math.round(distanceTo(point.x,point.z))+' m':'';
+  $('route-status').textContent=next?.route?(retry?'Time expired. Return to checkpoint 1.':
+    'Checkpoint '+(checkpoint+1)+' / '+next.route.length+' · '+(checkpoint?Math.ceil(remaining)+' s left':next.limit+' s once started')):'';
 }
 function move(dt){
   const forward=Number(nowDown('KeyW','ArrowUp'))-Number(nowDown('KeyS','ArrowDown'));
@@ -454,7 +574,12 @@ function drawMap(){
     minimap.fillRect(mx(block.x-11),mz(block.z-11),22*scale,22*scale);
   }
   for(const venue of venues){minimap.fillStyle=venue.kind==='metro'?'#73e0d3':'#c2aaf0';minimap.fillRect(mx(venue.x)-2,mz(venue.z)-2,4,4);}
-  const task=tasks[mission];
+  const task=objective();
+  if(waypoint){
+    const x=T.MathUtils.clamp(mx(waypoint.x),6,164),z=T.MathUtils.clamp(mz(waypoint.z),6,164);
+    minimap.fillStyle='#78ffdc';
+    minimap.fillRect(x-3,z-3,6,6);
+  }
   if(task){
     minimap.fillStyle='#ffd475';
     minimap.beginPath();
@@ -473,6 +598,66 @@ function drawMap(){
   minimap.restore();
 }
 
+const locations=[
+  ...venues.filter(venue=>venue.owner===0),
+  ...venues.filter(venue=>venue.owner!==0),
+  {name:'Downtown Spawn',x:0,z:10},
+  {name:'North Riverside',x:80,z:-80},
+  {name:'East Avenue',x:58,z:0},
+  {name:'Park District',x:-120,z:-120}
+].map(location=>({name:location.name,x:location.doorX??location.x,z:location.doorZ??location.z}));
+const overview=$('overview').getContext('2d');
+const destinations=$('map-locations');
+function selectWaypoint(location){
+  waypoint=location;
+  $('map-hint').textContent=location?'Waypoint set for '+location.name+'. Follow the mint square on your minimap.':'Choose a destination to mark it in mint on your minimap.';
+  [...destinations.children].forEach((button,index)=>button.setAttribute('aria-pressed',String(locations[index]===location)));
+  drawOverview();
+}
+locations.forEach((location,index)=>{
+  const button=document.createElement('button');
+  button.textContent=(index+1)+'. '+location.name;
+  button.setAttribute('aria-pressed','false');
+  button.onclick=()=>{selectWaypoint(location);mapDialog.close();};
+  destinations.append(button);
+});
+$('clear-waypoint').onclick=()=>selectWaypoint(null);
+function drawOverview(){
+  const toMap=value=>180+value*1.1;
+  overview.fillStyle='#142233';
+  overview.fillRect(0,0,360,360);
+  for(const road of roads){
+    overview.fillStyle='#36526a';
+    overview.fillRect(toMap(road-6.5),15,14,330);
+    overview.fillRect(15,toMap(road-6.5),330,14);
+  }
+  for(const block of layout){
+    overview.fillStyle=block.park?'#356653':'#455e76';
+    overview.fillRect(toMap(block.x-12),toMap(block.z-12),26,26);
+  }
+  const dot=(x,z,r,color)=>{
+    overview.fillStyle=color;
+    overview.beginPath();
+    overview.arc(toMap(x),toMap(z),r,0,Math.PI*2);
+    overview.fill();
+  };
+  const target=objective();
+  if(target)dot(target.x,target.z,7,'#ffd475');
+  if(!indoors){const p=position();dot(p.x,p.z,5,'#fff');}
+  locations.forEach((location,index)=>{
+    dot(location.x,location.z,8,waypoint===location?'#78ffdc':'#b9cafa');
+    overview.fillStyle='#142233';
+    overview.textAlign='center';
+    overview.textBaseline='middle';
+    overview.font='bold 10px system-ui';
+    overview.fillText(String(index+1),toMap(location.x),toMap(location.z));
+  });
+  overview.fillStyle='#c9d9ed';
+  overview.textAlign='left';
+  overview.textBaseline='top';
+  overview.font='bold 12px system-ui';
+  overview.fillText('N ↑',11,8);
+}
 let renderer;
 try{
   renderer=new T.WebGLRenderer({canvas:$('world'),antialias:devicePixelRatio<1.6,powerPreference:'high-performance'});
@@ -491,7 +676,11 @@ let nextHud=0;
 function frame(time){
   const dt=Math.min(.05,(time-last)/1000);
   last=time;
-  if(!paused){
+  if(!paused&&!mapDialog.open){
+    if(checkpoint){
+      remaining=Math.max(0,remaining-dt);
+      if(!remaining){checkpoint=0;retry=true;}
+    }
     move(dt);
     hour=(hour+dt/14)%24;
   }
@@ -502,20 +691,32 @@ function frame(time){
   sun.intensity=daylight*2.6;
   windowMaterial.emissive.setHex(daylight<.45?0x9d632a:0x121b20);
   lamps[0].material.emissiveIntensity=1+4*(1-daylight);
-  avatar.visible=!active;
+  avatar.visible=!active&&(view!==3||paused);
   avatar.position.set(player.position.x,player.position.y,player.position.z);
   avatar.rotation.y=facing;
   for(const car of cars){
+    car.mesh.visible=car!==active||view!==3;
     car.mesh.position.set(car.physics.position.x,0,car.physics.position.z);
     car.mesh.rotation.y=car.heading;
   }
-  focus.set(p.x,active?1.3:1.36,p.z);
-  const reach=active?9.5:6.5;
-  delta.set(-Math.sin(orbit)*Math.cos(pitch),Math.sin(pitch),-Math.cos(orbit)*Math.cos(pitch));
-  ray.set(focus,delta);
-  ray.far=reach;
-  const hit=ray.intersectObjects(obstacles,false)[0];
-  eye.copy(focus).addScaledVector(delta,hit?Math.max(.5,hit.distance-.25):reach);
+  const faceView=view===2;
+  const firstPerson=view===3;
+  focus.set(p.x,active?1.3:faceView?1.55:1.36,p.z);
+  if(firstPerson){
+    eye.set(p.x,active?1.65:1.7,p.z);
+    focus.set(p.x+Math.sin(orbit)*15,eye.y+(pitch-.42)*8,p.z+Math.cos(orbit)*15);
+  }else{
+    const reach=faceView?(active?7:2.7):view===1?14:active?9.5:6.5;
+    if(faceView){
+      const heading=(active?.heading??facing)+.12;
+      delta.set(Math.sin(heading),.12,Math.cos(heading)).normalize();
+    }
+    else delta.set(-Math.sin(orbit)*Math.cos(pitch),Math.sin(pitch),-Math.cos(orbit)*Math.cos(pitch));
+    ray.set(focus,delta);
+    ray.far=reach;
+    const hit=ray.intersectObjects(obstacles,false)[0];
+    eye.copy(focus).addScaledVector(delta,hit?Math.max(.34,hit.distance-.18):reach);
+  }
   camera.position.lerp(eye,1-Math.exp(-dt*19));
   camera.lookAt(focus);
   if(time>=nextHud){
@@ -532,6 +733,8 @@ function frame(time){
     $('venue').hidden=paused||!venue;
     $('venue').textContent=venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
+    $('waypoint-status').hidden=!waypoint||Boolean(indoors);
+    $('waypoint-status').textContent=waypoint?waypoint.name+' · '+Math.round(distanceTo(waypoint.x,waypoint.z))+' m':'';
     drawMap();
   }
   marker.scale.setScalar(1+Math.sin(time/245)*.05);
