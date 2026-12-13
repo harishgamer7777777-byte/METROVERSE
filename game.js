@@ -525,7 +525,7 @@ const ramps=[
   {name:'East Avenue Launch',x:80,z:104,angle:-.33,width:6.3,length:14}
 ];
 for(const {name,x,z,angle,width,length} of ramps){
-  const thickness=.36,y=Math.sin(Math.abs(angle))*length/2-.11;
+  const thickness=.36,y=Math.sin(Math.abs(angle))*length/2-.47;
   const mesh=box(scene,x,y,z,width,thickness,length,0x546b80);
   mesh.rotation.x=angle;
   obstacles.push(mesh);
@@ -1429,7 +1429,7 @@ function spawnVehicle(model){
   }
   const offsets=[0,Math.PI/2,-Math.PI/2,Math.PI,Math.PI/4,-Math.PI/4];
   const p=position();
-  const point=offsets.map(offset=>({x:p.x+Math.sin(orbit+offset)*3.5,z:p.z+Math.cos(orbit+offset)*3.5}))
+  const point=offsets.map(offset=>({x:p.x+Math.sin(orbit+offset)*3.15,z:p.z+Math.cos(orbit+offset)*3.15}))
     .find(({x,z})=>Math.max(Math.abs(x),Math.abs(z))<146&&
       obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.1||Math.abs(x-mesh.position.x)>mesh.scale.x/2+1.6||
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+1.6)&&
