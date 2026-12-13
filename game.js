@@ -1,8 +1,10 @@
 import * as T from 'three';
+import { cityPatrolZone, patrolSpawn, closestRoadNode, steerPatrol } from './road-pursuit.js';
+import { makeDriverTransfer, animateTransfer, driverSeat, roadPosition } from './driver-entry.js';
 import { createForest, forest, forestLocations, inForest, safariSpecies } from './forest.js';
 import { buildCoast, coast, coastalLocations, isCoastal, isWater, steerBoat, renderCoast } from './marine.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createRoadCar, animateRoadCar, renderHuman } from './models.js';
+import { createRoadCar, animateRoadCar, renderHuman, turnDriverDoor } from './models.js';
 import { createWildlife } from './wildlife.js';
 import * as C from 'cannon-es';
 import { setupCoop } from './multiplayer.js';
@@ -735,8 +737,60 @@ function nearestCar(){
     return !best||distance<distanceTo(best.physics.position.x,best.physics.position.z)?car:best;
   },null);
 }
+let transfer=null,transferPose=null;
+function isRoadCar(car){return Boolean(car&&!car.bike&&!car.boat);}
+function beginTransfer(car,direction){
+  if(Math.abs(car.speed)>1.6){sayCombat('Stop the car before using the driver door');return;}
+  const from=direction==='exit'?driverSeat(car):player.position;
+  const safe=(x,z)=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z))&&
+    !isWater(x,z)&&obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.22||
+      Math.abs(x-mesh.position.x)>mesh.scale.x/2+.39||Math.abs(z-mesh.position.z)>mesh.scale.z/2+.39)&&
+    cars.every(other=>other===car||Math.hypot(x-other.physics.position.x,z-other.physics.position.z)>1.62);
+  const sequence=makeDriverTransfer(car,from,direction,safe);
+  if(!sequence){sayCombat('Clear the driver side before opening the door');return;}
+  car.speed=0;
+  car.physics.velocity.setZero();
+  player.velocity.setZero();
+  jumpQueued=false;
+  transfer=sequence;
+  transferPose=null;
+}
+function tickTransfer(dt){
+  const {car,direction}=transfer;
+  const result=animateTransfer(transfer,dt);
+  transferPose=result;
+  const dx=result.point.x-player.position.x,dz=result.point.z-player.position.z;
+  player.position.set(result.point.x,result.point.y,result.point.z);
+  player.aabbNeedsUpdate=true;
+  facing=result.walking&&Math.hypot(dx,dz)>.002?Math.atan2(dx,dz):car.heading;
+  for(const [i,leg] of legs.entries())leg.rotation.x=result.walking?Math.sin(localTime*13+i*Math.PI)*.52:0;
+  turnDriverDoor(car.mesh,result.angle);
+  if(!result.done)return;
+  if(direction==='enter'){
+    world.removeBody(player);
+    active=car;
+    orbit=car.heading;
+  }else{
+    active=null;
+    world.addBody(player);
+    orbit=car.heading;
+  }
+  player.velocity.setZero();
+  transfer=null;
+  transferPose=null;
+}
+function cancelTransfer(){
+  if(transfer)turnDriverDoor(transfer.car.mesh,0);
+  transfer=null;
+  transferPose=null;
+}
 function interact(){
-  if(paused||race)return;
+  if(paused||race||transfer)return;
+  if(isRoadCar(active)){if(!active.airborne)beginTransfer(active,'exit');return;}
+  if(!active&&!safari.doorNear(position())){
+    const candidate=nearestCar();
+    if(isRoadCar(candidate)){beginTransfer(candidate,'enter');return;}
+  }
   if(!active&&safari.doorNear(position())){safari.toggleDoor(position());world.broadphase.dirty=true;return;}
   if(active){
     if(active.airborne)return;
@@ -763,6 +817,7 @@ function interact(){
   }
 }
 function reset(){
+  cancelTransfer();
   if(race){startRace();return;}
   indoors=null;
   checkpoint=0;
@@ -1054,6 +1109,8 @@ function drawMap(){
     minimap.fillStyle='#c4a3ff';
     minimap.fillRect(mx(point.x)-2,mz(point.z)-2,4,4);
   }
+  minimap.fillStyle='#fa7f7b';
+  for(const cruiser of policeCars)if(cruiser.model.visible)minimap.fillRect(mx(cruiser.point.x)-2.5,mz(cruiser.point.z)-2.5,5,5);
   minimap.save();
   minimap.translate(85,85);
   minimap.rotate(-(active?.heading??facing));
@@ -1447,7 +1504,7 @@ function traceShot(weapon,shift,trace){
   trace.line.visible=true;
 }
 function fireWeapon(){
-  if(paused||active||race||waterHere()||!equipped||cooldown||mapDialog.open||jobMenu.open||puzzle.open||garage.open)return;
+  if(paused||active||transfer||race||waterHere()||!equipped||cooldown||mapDialog.open||jobMenu.open||puzzle.open||garage.open)return;
   const weapon=arsenal[equipped];
   cooldown=weapon.interval;
   const offsets=weapon.spread?[-2,-1,0,1,2]:[0];
@@ -1521,6 +1578,10 @@ function placePatrol(unit,index,p){
   unit.shootAt=localTime+2.25+index*.36;
   if(indoors){
     unit.mesh.position.set(indoors.room.x+(index%3-1)*1.75,.5,indoors.room.z-6+Math.floor(index/3)*1.2);
+  }else if(index<policeCars.length&&policeCars[index].model.visible&&Math.hypot(policeCars[index].point.x-p.x,policeCars[index].point.z-p.z)<28){
+    const cruiser=policeCars[index];
+    const door=roadPosition(cruiser,-1.8,0,.5);
+    unit.mesh.position.set(door.x,.5,door.z);
   }else{
     const road=roads.reduce((a,b)=>Math.abs(a-p.z)<Math.abs(b-p.z)?a:b);
     const side=p.x>100?-1:1;
@@ -1583,13 +1644,14 @@ function showCombatHud(){
   $('equip').textContent=arsenal[equipped].name+' · Q';
   $('fire').hidden=!equipped||Boolean(active);
   $('reticle').hidden=!visible||!equipped||Boolean(active);
-  $('wanted').textContent=(wanted?'Wanted '+wanted+' / 6 · '+Math.ceil(heat)+' s · Health '+Math.ceil(health)+'%':'')+
+  const cruisers=policeCars.filter(unit=>unit.model.visible).length;
+  $('wanted').textContent=(wanted?'Wanted '+wanted+' / 6 · '+Math.ceil(heat)+' s · Health ' +Math.ceil(health)+'%'+(cruisers?' · Patrol cars '+cruisers:''):'')+
     (noticeClock?(wanted?' · ':'')+combatNotice:'');
 }
 const garage=$('garage');
 let garageVehicle=null;
 function openGarage(){
-  if(paused||active||race||garage.open)return;
+  if(paused||active||transfer||race||garage.open)return;
   keys.clear();
   pointerKeys.clear();
   $('garage-status').textContent=indoors?'Go outside to spawn a vehicle.':'';
@@ -1719,7 +1781,7 @@ $('character').onchange=()=>{
 };
 syncTeamLook();
 function switchLead(){
-  if(paused||active||race||wanted){teamMessage('Switch leads when on foot and clear of patrols.');return;}
+  if(paused||active||transfer||race||wanted){teamMessage('Switch leads when on foot and clear of patrols.');return;}
   if(lead===2){
     lead=0;
   }else{
@@ -1879,6 +1941,54 @@ function horn(){
     }
   }catch{}
 }
+const policeCars=Array.from({length:2},(_,index)=>{
+  const model=createRoadCar(index===0?0x263957:0x364865,'utility');
+  const lights=[box(model,-.24,1.49,.04,.35,.14,.22,0x4d8cff,0x2767f5),
+    box(model,.24,1.49,.04,.35,.14,.22,0xff605d,0xe63431)];
+  for(const light of lights)light.material=light.material.clone();
+  box(model,-.94,.65,-.04,.035,.22,.64,0xe8ebda);
+  box(model,.94,.65,-.04,.035,.22,.64,0xe8ebda);
+  model.visible=false;
+  scene.add(model);
+  const physics=body(0,.63,0,new C.Box(new C.Vec3(.98,.63,1.87)));
+  physics.type=C.Body.KINEMATIC;
+  world.removeBody(physics);
+  return {model,physics,lights,point:{x:0,z:0},node:null,next:null,previous:null,heading:0};
+});
+function updateCruisers(dt){
+  const p=position(),target=closestRoadNode(p);
+  const count=!indoors&&!race&&cityPatrolZone(p)?wanted>=4?2:wanted>=2?1:0:0;
+  for(const [i,unit] of policeCars.entries()){
+    if(i>=count){
+      if(unit.model.visible){world.removeBody(unit.physics);unit.model.visible=false;}
+      unit.node=null;
+      continue;
+    }
+    if(!unit.node){
+      const spawn=patrolSpawn(p,i&&policeCars[0].model.visible?policeCars[0].point:null);
+      if(!spawn)continue;
+      unit.node=spawn;
+      unit.point={...spawn};
+      unit.next=null;
+      unit.previous=null;
+      unit.physics.position.set(spawn.x,.63,spawn.z);
+      world.addBody(unit.physics);
+      unit.model.visible=true;
+    }
+    const distance=Math.hypot(unit.point.x-p.x,unit.point.z-p.z);
+    const stopped=!active&&distance<10;
+    const pace=stopped?0:17+i*2+Math.min(wanted,6)*.42;
+    if(pace)steerPatrol(unit,target,dt,pace);
+    unit.physics.position.set(unit.point.x,.63,unit.point.z);
+    unit.physics.quaternion.setFromEuler(0,unit.heading,0);
+    unit.physics.aabbNeedsUpdate=true;
+    unit.model.position.set(unit.point.x,0,unit.point.z);
+    unit.model.rotation.y=unit.heading;
+    animateRoadCar(unit.model,pace,0,dt);
+    for(const [j,light] of unit.lights.entries())light.material.emissiveIntensity=(Math.floor(localTime*8)+j+i)%2?3:.2;
+  }
+  if(count)world.broadphase.dirty=true;
+}
 let renderer;
 try{
   renderer=new T.WebGLRenderer({canvas:$('world'),antialias:devicePixelRatio<1.6,powerPreference:'high-performance'});
@@ -1905,7 +2015,9 @@ function frame(time){
       if(!remaining){checkpoint=0;retry=true;}
     }
     if(!race)updateTraffic(dt);
-    if(!race||race.time>=0)move(dt);
+    updateCruisers(dt);
+    if(transfer)tickTransfer(dt);
+    else if(!race||race.time>=0)move(dt);
     if(race)updateRace(dt);else updateJob(dt);
     updatePatrol(dt);
     hour=(hour+dt/14)%24;
@@ -1932,14 +2044,17 @@ function frame(time){
   sun.intensity=daylight*2.6;
   windowMaterial.emissive.setHex(daylight<.45?0x9d632a:0x121b20);
   lamps[0].material.emissiveIntensity=1+4*(1-daylight);
-  avatar.visible=!active&&(view!==3||paused||Boolean(equipped));
-  avatar.position.set(player.position.x,player.position.y,player.position.z);
-  avatar.rotation.y=equipped&&!active?orbit:facing;
+  const inDriverSeat=isRoadCar(active)&&!transfer;
+  const actorPosition=inDriverSeat?driverSeat(active):player.position;
+  avatar.visible=Boolean(transfer)||inDriverSeat&&view!==3||!active&&(view!==3||paused||Boolean(equipped));
+  avatar.position.set(actorPosition.x,actorPosition.y,actorPosition.z);
+  avatar.scale.y=T.MathUtils.lerp(avatar.scale.y,(inDriverSeat||transferPose?.seated) ? .82 : 1,1-Math.exp(-dt*15));
+  avatar.rotation.y=inDriverSeat?active.heading:equipped&&!active&&!transfer?orbit:facing;
   const swimming=waterHere();
   avatar.rotation.x=T.MathUtils.lerp(avatar.rotation.x,swimming?.91:0,1-Math.exp(-dt*9));
   if(swimming)companion.visible=false;
-  weaponMesh.visible=Boolean(equipped)&&!active;
-  if(avatar.visible)renderHuman(avatar,dt,{aim:Boolean(equipped)&&!swimming,swimming,air:player.position.y>.8,talking:!$('conversation').hidden});
+  weaponMesh.visible=Boolean(equipped)&&!active&&!transfer;
+  if(avatar.visible)renderHuman(avatar,dt,{aim:Boolean(equipped)&&!swimming&&!transfer&&!active,seated:inDriverSeat||Boolean(transferPose?.seated),swimming,air:player.position.y>.8,talking:!$('conversation').hidden});
   for(const person of [companion,remoteAvatar,patient,staff,...locals.map(local=>local.model),...patrol.map(unit=>unit.mesh)]){
     if(person.visible&&Math.hypot(person.position.x-p.x,person.position.z-p.z)<55)renderHuman(person,dt);
   }
@@ -1950,7 +2065,7 @@ function frame(time){
     headlight.target.position.set(p.x+x*20,.25,p.z+z*20);
   }
   for(const car of [...cars,raceCar]){
-    car.mesh.visible=car!==active||view!==3;
+    car.mesh.visible=car!==active||view!==3||isRoadCar(car);
     car.impact=Math.max(0,car.impact-dt);
     car.bounce*=Math.exp(-dt*8);
     const lift=Math.max(0,car.physics.position.y-car.rest);
@@ -1975,7 +2090,7 @@ function frame(time){
   const faceView=view===2;
   const firstPerson=view===3;
   focus.set(p.x,(active?1.3:faceView?1.55:1.36)+jumpHeight,p.z);
-  if(equipped&&!active&&!swimming){
+  if(equipped&&!active&&!swimming&&!transfer){
     const yawX=Math.sin(orbit),yawZ=Math.cos(orbit);
     const aimY=(.42-pitch)*11-.94;
     focus.set(p.x,1.62+jumpHeight,p.z);
@@ -1988,11 +2103,14 @@ function frame(time){
     eye.x-=yawZ*.67;
     eye.z+=yawX*.67;
     focus.set(eye.x+yawX*16,eye.y+aimY,eye.z+yawZ*16);
-  }else if(firstPerson){
-    eye.set(p.x,(active?1.65:1.7)+jumpHeight,p.z);
-    focus.set(p.x+Math.sin(orbit)*15,eye.y+(pitch-.42)*8,p.z+Math.cos(orbit)*15);
+  }else if(firstPerson&&!transfer){
+    if(inDriverSeat){
+      const cockpit=roadPosition(active,-.35,-.07,.84+jumpHeight);
+      eye.set(cockpit.x,cockpit.y,cockpit.z);
+    }else eye.set(p.x,(active?1.65:1.7)+jumpHeight,p.z);
+    focus.set(eye.x+Math.sin(orbit)*15,eye.y+(pitch-.42)*8,eye.z+Math.cos(orbit)*15);
   }else{
-    const reach=faceView?(active?7:2.7):safari.inside(p)?3.4:view===1?14:active?9.5:6.5;
+    const reach=transfer?4.1:faceView?(active?7:2.7):safari.inside(p)?3.4:view===1?14:active?9.5:6.5;
     if(faceView){
       const heading=(active?.heading??facing)+.12;
       delta.set(Math.sin(heading),.12,Math.cos(heading)).normalize();
@@ -2015,10 +2133,10 @@ function frame(time){
     $('open-jobs').hidden=Boolean(race);
     const nearby=!active&&nearestCar();
     const door=!active&&safari.doorNear(position());
-    $('mode').textContent=active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
+    $('mode').textContent=transfer?(transferPose?.label||'Driver door'):active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
     $('speed').textContent=active?Math.round(Math.abs(active.speed)*(active.boat?1.94384:3.6))+(active.boat?' kn':' km/h'):'';
-    $('action').hidden=paused||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door);
-    $('action').textContent=race?'Race again · R':door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Exit car · E':nearby?.bike?'Mount bike · E':'Enter car · E';
+    $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door);
+    $('action').textContent=race?'Race again · R':door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
     $('boost').textContent=active?'Brake':'Sprint';
     $('jump').hidden=Boolean(active);
     $('condition').hidden=!active||Boolean(race);

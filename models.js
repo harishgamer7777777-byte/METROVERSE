@@ -131,17 +131,18 @@ export function renderHuman(actor,dt,pose={}){
 
 // A loft through transverse sections keeps the panels continuous at the bonnet,
 // doors, and bumpers without exposing a physics collider as render geometry.
-function loft(rows){
+function loft(rows,skip=()=>false,cap=true){
   const vertices=[],faces=[];
   for(const [z,w,bottom,shoulder,crown] of rows){
     vertices.push(-w*.83,bottom,z,-w,shoulder,z,-w*.76,crown,z,
       w*.76,crown,z,w,shoulder,z,w*.83,bottom,z);
   }
   for(let section=0;section<rows.length-1;section++)for(let side=0;side<6;side++){
+    if(skip(section,side))continue;
     const a=section*6+side,b=section*6+(side+1)%6;
     faces.push(a,b,b+6,a,b+6,a+6);
   }
-  for(let i=1;i<5;i++){
+  for(let i=1;cap&&i<5;i++){
     const end=(rows.length-1)*6;
     faces.push(0,i+1,i,end,end+i,end+i+1);
   }
@@ -163,25 +164,45 @@ function shell(variant){
     const belt=high?.76:sport?.6:.67;
     const roof=type==='van'?1.47:high?1.34:sport?1.02:1.15;
     const deck=type==='pickup'?-1.27:high?-1.35:-1.13;
-    const hull=loft([[-1.87,.71,.25,.42,belt-.11],[-1.64,.88,.25,.54,belt],
+    const hullRows=[[-1.87,.71,.25,.42,belt-.11],[-1.64,.88,.25,.54,belt],
       [-1.13,.96,.24,.51,belt+.012],[-.42,.94,.25,.54,belt],
       [.53,.92,.25,.56,belt],[1.16,.94,.25,.52,belt-.025],
-      [1.63,.86,.23,.43,belt-.09],[1.88,.68,.28,.38,belt-.15]]);
-    const canopy=loft([[deck,.77,belt-.02,belt+.028,belt+.07],[-.72,.755,belt,roof-.15,roof-.08],
+      [1.63,.86,.23,.43,belt-.09],[1.88,.68,.28,.38,belt-.15]];
+    const hull=loft(hullRows,(section,side)=>section===3&&side<2);
+    const door=loft(hullRows.slice(3,5),(_section,side)=>side>1,false).translate(.94,0,-.53);
+    const canopyRows=[[deck,.77,belt-.02,belt+.028,belt+.07],[-.72,.755,belt,roof-.15,roof-.08],
       [-.43,.73,belt,roof-.06,roof],[.27,.705,belt,roof-.065,roof-.017],
-      [.52,.73,belt,roof-.14,roof-.07],[.85,.73,belt-.04,belt+.05,belt+.08]]);
+      [.52,.73,belt,roof-.14,roof-.07],[.85,.73,belt-.04,belt+.05,belt+.08]];
+    const canopy=loft(canopyRows,(section,side)=>(section===2||section===3)&&side<2);
+    const window=loft(canopyRows.slice(2,5),(_section,side)=>side>1,false).translate(.94,0,-.53);
     const top=loft([[-.65,.625,roof-.104,roof-.084,roof-.07],[-.41,.65,roof-.06,roof-.018,roof+.008],
       [.24,.63,roof-.076,roof-.026,roof-.01],[.43,.60,roof-.10,roof-.087,roof-.067]]);
-    shells.set(type,{hull,canopy,top,belt,roof});
+    shells.set(type,{hull,canopy,top,belt,roof,door,window});
   }
   return shells.get(type);
 }
-const wheelsByCar=new WeakMap();
+const wheelsByCar=new WeakMap(),doorsByCar=new WeakMap();
+const driverGlass=new T.MeshPhysicalMaterial({color:0x334d5d,roughness:.19,transparent:true,opacity:.43,side:T.DoubleSide,depthWrite:false});
+const upholstery=mat(0x46505a,.72);
+const steeringWheel=new T.TorusGeometry(.128,.022,8,24);
 export function createRoadCar(color,variant){
   const mesh=new T.Group(),finish=mat(color,.25,.48),form=shell(variant);
   shape(mesh,form.hull,finish,0,0,0);
-  shape(mesh,form.canopy,clear,0,0,0);
+  shape(mesh,form.canopy,driverGlass,0,0,0);
   shape(mesh,form.top,finish,0,0,0);
+  shape(mesh,unit,upholstery,0,.36,-.17,1.44,.08,.96);
+  for(const side of [-1,1]){
+    oval(mesh,upholstery,side*.32,.43,-.22,.24,.11,.27);
+    oval(mesh,upholstery,side*.32,.65,-.46,.24,.29,.095);
+  }
+  const wheel=shape(mesh,steeringWheel,trim,-.32,.77,.38);
+  wheel.rotation.x=-.25;
+  shape(mesh,unit,dark,0,.64,.49,1.31,.15,.21);
+  const hinge=pivot(mesh,-.94,0,.53);
+  shape(hinge,form.door,finish,0,0,0);
+  shape(hinge,form.window,driverGlass,0,0,0);
+  shape(hinge,unit,trim,-.015,form.belt-.039,-.78,.04,.035,.16);
+  doorsByCar.set(mesh,hinge);
   shape(mesh,unit,dark,0,.385,1.866,.91,.17,.036);
   shape(mesh,unit,trim,0,.245,1.72,1.43,.09,.23);
   shape(mesh,unit,trim,0,.24,-1.68,1.44,.10,.21);
@@ -191,7 +212,7 @@ export function createRoadCar(color,variant){
     oval(mesh,lamp,side*.65,.475,1.778,.222,.061,.066);
     oval(mesh,red,side*.64,form.belt-.131,-1.775,.216,.052,.065);
     oval(mesh,finish,side*.825,form.belt+.12,.46,.112,.062,.124);
-    shape(mesh,unit,trim,side*.893,form.belt-.065,-.23,.02,.025,.14);
+    if(side>0)shape(mesh,unit,trim,side*.893,form.belt-.065,-.23,.02,.025,.14);
     for(const axle of [-1.11,1.11]){
       const steer=pivot(mesh,side*.842,.35,axle);
       const hub=pivot(steer,0,0,0);
@@ -213,4 +234,9 @@ export function animateRoadCar(mesh,speed,steering,dt){
     wheel.hub.rotation.x=(wheel.hub.rotation.x+speed*dt/.345)%(Math.PI*2);
     if(wheel.front)wheel.steer.rotation.y=-steering*.44;
   }
+}
+
+export function turnDriverDoor(mesh,angle){
+  const joint=doorsByCar.get(mesh);
+  if(joint)joint.rotation.y=angle;
 }

@@ -44,6 +44,14 @@ Follow East Safari Gate from the east end of the road at Z −80. The visitor ce
 
 Fernwild uses original procedural creature fallbacks and attempts to stream Quaternius's CC0 [Animated Dinosaur Pack](https://quaternius.com/packs/animateddinosaurs.html), converted to GLB by CodePawl. [Pinned asset dataset](https://huggingface.co/datasets/codepawl/quaternius-glb/tree/9e12c244ad281d644b94e01f23c07bc0f4b46709).
 
+## Physical driver entry and vehicular pursuit
+
+Use E near a stationary road car. The character walks around the body if needed, opens the hinged driver-side door, takes the seat, and shuts the door before the vehicle responds to drive controls. Stop and press E to step out. Boats, bikes, and arriving at the circuit retain their existing boarding paths. Select First person with C for a cockpit view.
+
+At wanted level two, a patrol cruiser uses city streets to pursue the player. A second cruiser can join from level four. Red marks on the minimap identify pursuing cars. Existing foot patrols can deploy near an arriving cruiser. The system remains a browser-scale arcade simulation.
+
+Backup branch: [pre-infinity-vehicle-entry](https://github.com/harishgamer7777777-byte/METROVERSE/tree/backup/pre-infinity-vehicle-entry).
+
 ## Development checklist
 
 Complete denotes a playable baseline for the named subsystem. Partial denotes an implemented subset of the full design brief.
@@ -53,7 +61,7 @@ Complete denotes a playable baseline for the named subsystem. Partial denotes an
 | 1 | Technology | Partial | Three.js, WebGL 2, Cannon-es, PBR, GLB wildlife. WebGPU pending. |
 | 2 | Human bodies | Partial | Original jointed bodies, modeled facial details and blended procedural motion. Skinned humans and full clip catalogue pending. |
 | 3 | Character customization | Partial | Selectable leads, outfits, colors, previews, saved state. |
-| 4 | Road-car models | Partial | Original curved panels, cabin glazing, trim, mirrors, animated wheels, reflective paint. Opening doors and detailed interiors pending. |
+| 4 | Road-car models | Partial | Original curved panels, cabin glazing, trim, mirrors, animated wheels, reflective paint. Driver-side hinged door, seats, dashboard, steering wheel and cockpit view. Passenger doors and finer interiors pending. |
 | 5 | Vehicle physics | Partial | Acceleration, turning, braking, reverse, traction, condition, stunts, horn and lights. Fuel, suspension rig and drivetrain simulation pending. |
 | 6 | Vehicle categories | Partial | Road cars, bikes, ambulance. Heavy, water and air fleets pending. |
 | 7 | Vehicle spawning | Partial | Safe spawning, search, paint, speed and acceleration labels. Favorites and preview turntable pending. |
@@ -63,7 +71,7 @@ Complete denotes a playable baseline for the named subsystem. Partial denotes an
 | 11 | Traffic | Partial | Moving outer-road vehicles with obstacle yielding. Interior routes and schedules pending. |
 | 12 | Pedestrians | Partial | Sidewalk travel, residents and dialogue. Daily schedules and deeper behaviors pending. |
 | 13 | Wildlife | Partial | Two animated foxes at Cedar Park and three observable species at Fernwild. Expanded habitats and AI pending. |
-| 14 | Wanted system | Partial | Six wanted levels, armed patrols, cooldown and defeat. Pursuit fleet and roadblocks pending. |
+| 14 | Wanted system | Partial | Six wanted levels, armed patrols, road-grid pursuit cars, cooldown and defeat. Larger response fleet and roadblocks pending. |
 | 15 | Combat | Partial | Fictional blasters, aim, keyboard and mouse fire, health and respawn. Ammo, armor and binding editor pending. |
 | 16 | Stunts | Partial | Physical ramps and saved airtime. Replay and specialized courses pending. |
 | 17 | Racing | Partial | Circuit with AI rivals and checkpoint races. Drag, drifting and off-road competitions pending. |
