@@ -118,16 +118,16 @@ export function buildCoast(scene,solid,body,physicsLib,sign){
   const ctx=texCanvas.getContext('2d'),pixels=ctx.createImageData(96,96);
   for(let y=0;y<96;y++)for(let x=0;x<96;x++){
     const i=(y*96+x)*4;
-    pixels.data[i]=128+Math.sin((x+y)*Math.PI/12)*32;
-    pixels.data[i+1]=128+Math.sin((x-y*2)*Math.PI/16)*38;
+    pixels.data[i]=128+Math.sin((x+y)*Math.PI/24+Math.sin(y*Math.PI/24))*23+Math.cos(x*Math.PI/8)*6;
+    pixels.data[i+1]=128+Math.sin((x-y*2)*Math.PI/24+Math.cos(x*Math.PI/16))*22+Math.sin(y*Math.PI/8)*7;
     pixels.data[i+2]=238;
     pixels.data[i+3]=255;
   }
   ctx.putImageData(pixels,0,0);
   const normal=new T.CanvasTexture(texCanvas);
   normal.wrapS=normal.wrapT=T.RepeatWrapping;
-  normal.repeat.set(19,11);
-  const material=new T.MeshStandardMaterial({color:0x2e8c99,roughness:.31,metalness:.32,normalMap:normal,normalScale:new T.Vector2(.55,.55),transparent:true,opacity:.91,side:T.DoubleSide});
+  normal.repeat.set(11,8);
+  const material=new T.MeshStandardMaterial({color:0x2e8c99,roughness:.47,metalness:.18,normalMap:normal,normalScale:new T.Vector2(.38,.38),transparent:true,opacity:.91,side:T.DoubleSide});
   const surface=new T.Mesh(new T.PlaneGeometry(105,86),material);
   surface.rotation.x=-Math.PI/2;
   surface.position.set(-301.5,-.12,81);
