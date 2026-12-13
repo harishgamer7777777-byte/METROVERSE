@@ -1,5 +1,6 @@
 import * as T from 'three';
 import * as C from 'cannon-es';
+import { setupCoop } from './multiplayer.js';
 
 const $ = (id) => document.getElementById(id);
 const world = new C.World({ gravity: new C.Vec3(0,-20,0) });
@@ -54,6 +55,7 @@ function random() {
 const windows = [];
 const layout = [];
 const stripes = [];
+const lamps=[];
 const roads = [-120,-80,-40,0,40,80,120];
 for (const n of roads) {
   box(scene,n,0.005,0,13,0.02,300,0x253440);
@@ -72,12 +74,61 @@ stripes.forEach(([x,z,w,d],index)=>{
   laneMarkings.setMatrixAt(index,stripeTransform.matrix);
 });
 scene.add(laneMarkings);
+const venues = [
+  { name:'Central Metro',x:20,z:20,doorX:20,doorZ:8,kind:'metro',color:0x209a9d },
+  { name:'Meridian Bank',x:20,z:-20,doorX:20,doorZ:-8,kind:'bank',color:0xb19d78 },
+  { name:'Lumen Jewellery',x:-20,z:20,doorX:-20,doorZ:8,kind:'jewellery',color:0x805292 },
+  { name:'Your Apartment',x:-20,z:-20,doorX:-20,doorZ:-8,kind:'home',color:0x674f73 },
+  { name:'Harbor Metro',x:100,z:-100,doorX:100,doorZ:-88,kind:'metro',color:0x1a8391 }
+];
+function sign(text,x,y,z,rotation,width=13) {
+  const canvas=document.createElement('canvas');
+  canvas.width=512;
+  canvas.height=96;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#15232d';
+  ctx.fillRect(0,0,512,96);
+  ctx.fillStyle='#b2ffdf';
+  ctx.font='bold 43px system-ui';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.fillText(text,256,48,488);
+  const texture=new T.CanvasTexture(canvas);
+  texture.colorSpace=T.SRGBColorSpace;
+  const signMesh=new T.Mesh(new T.PlaneGeometry(width,width*.19),new T.MeshBasicMaterial({map:texture}));
+  signMesh.position.set(x,y,z);
+  signMesh.rotation.y=rotation;
+  scene.add(signMesh);
+}
+function landmark(venue) {
+  const {x,z,doorZ,kind,color,name}=venue;
+  const side=Math.sign(doorZ-z);
+  const front=z+side*8.1;
+  const h=kind==='home'?20:kind==='bank'?13:kind==='metro'?5:7;
+  solid(x,h/2,z,18,h,16,color);
+  box(scene,x,h+.35,z,19,.7,17,0x263548);
+  box(scene,x,1.7,front,4.2,3.4,.2,0x193049);
+  box(scene,x,3.6,front+side*.95,10,.26,1.9,0x9cabb0);
+  for(const dx of [-6,6]) {
+    box(scene,x+dx,1.9,front,3,2.8,.18,0x366780);
+    if(kind==='bank') box(scene,x+dx*1.26,2.6,front+side*.8,.62,5.1,.62,0xd9cfbb);
+  }
+  for(let y=7;y<h-1;y+=3) box(scene,x,y,front,14,.78,.16,0x6e9fb5);
+  sign(name,x,4.55,front+side*.18,side>0?0:Math.PI,14);
+  box(scene,x,.2,doorZ,4,.08,2,0x54a69c);
+}
 const treeTop = new T.IcosahedronGeometry(2,1);
 for (let i=0;i<roads.length-1;i++) for (let j=0;j<roads.length-1;j++) {
   const x=roads[i]+20,z=roads[j]+20;
-  const park=(i+2*j)%7===0;
+  if((i+j)%2===0){
+    box(scene,x-11,2.05,z-11,.16,4.1,.16,0x394654);
+    lamps.push(box(scene,x-11,4.12,z-10.78,.46,.16,.74,0xe6d29b,0x544222));
+  }
+  const venue=venues.find(candidate=>candidate.x===x&&candidate.z===z);
+  const park=!venue&&(i+2*j)%7===0;
   layout.push({x,z,park});
   box(scene,x,0.08,z,26.7,0.16,26.7,park?0x50735b:0x8b9da6);
+  if(venue){landmark(venue);continue;}
   if (park) {
     for (const dx of [-8,8]) for (const dz of [-8,8]) {
       solid(x+dx,1.25,z+dz,0.65,2.5,0.65,0x62432c);
@@ -88,10 +139,15 @@ for (let i=0;i<roads.length-1;i++) for (let j=0;j<roads.length-1;j++) {
     box(scene,x,0.17,z,2.4,0.05,24,0xc1b9a3);
     continue;
   }
-  const h=8+Math.floor(random()*12)*2.5;
+  const style=(i*3+j)%5;
+  const h=style===0?43+random()*12:8+Math.floor(random()*12)*2.5;
   const w=15+random()*5,d=15+random()*5;
   solid(x,h/2,z,w,h,d,[0x526b80,0x8f9ead,0x476476,0x647988][(i+j)%4]);
   box(scene,x,h+0.7,z,w*.53,1.4,d*.53,0x354958);
+  if(style===0)box(scene,x,h+3,z,.25,5,.25,0x9fa5a8);
+  if(style===1)box(scene,x,h+1.35,z,w*.8,2.7,d*.8,0x425d73);
+  if(style===2)for(const side of [-1,1])box(scene,x+side*w*.32,h/2,z+d/2+.13,.35,h,.32,0x98aeb1);
+  if(style===3)box(scene,x,h+.9,z,w*.66,1.8,d*.76,0x666e65);
   for(let y=2;y<h-0.8;y+=2.5) {
     for(const sign of [-1,1]) {
       windows.push([x,y,z+sign*(d/2+.035),w*.86,.8,.08]);
@@ -121,6 +177,80 @@ box(avatar,0,1.18,0,.49,.48,.46,0xe7b194);
 box(avatar,0,1.4,0,.55,.14,.51,0x202a40);
 const legs=[-.2,.2].map(x=>box(avatar,x,.06,0,.29,.55,.29,0x192d4d));
 for(const x of [-.44,.44]) box(avatar,x,.59,0,.16,.61,.22,0x35d4ab);
+const looks=[[0x35d4ab,0xe7b194,0x202a40],[0xe98761,0xa46c50,0x241f2a],[0x8f9bff,0xc48969,0x292428]];
+function dress(mesh,index) {
+  const [shirt,skin,hair]=looks[index]||looks[0];
+  for(const part of [0,5,6])mesh.children[part].material=material(shirt);
+  mesh.children[1].material=material(skin);
+  mesh.children[2].material=material(hair);
+}
+try{$('character').value=localStorage.getItem('metroverse-character')||'0';}catch{}
+function chooseCharacter(){
+  dress(avatar,Number($('character').value));
+  try{localStorage.setItem('metroverse-character',$('character').value);}catch{}
+}
+$('character').onchange=chooseCharacter;
+chooseCharacter();
+
+for(const [index,venue] of venues.entries()){
+  if(venue.kind==='metro')continue;
+  const x=165+index*26;
+  const z=-20;
+  venue.room={x,z};
+  solid(x,-.25,z,19,.5,17,0xbac2bd);
+  solid(x,2,z-8.5,19,4,.6,0x5a6f82);
+  solid(x,2,z+8.5,19,4,.6,0x5a6f82);
+  for(const side of [-1,1])solid(x+side*9.5,2,z,.6,4,17,0x526884);
+  sign(venue.name,x,3,z+8.17,Math.PI,10);
+  box(scene,x,.025,z-5.6,4,.05,2,0x59c9ac);
+  if(venue.kind==='home'){
+    solid(x-5,.34,z+3,4.4,.68,5.1,0x3c6187);
+    box(scene,x-5,.72,z+4.25,4,.15,1.25,0xe2e1db);
+    solid(x+5,.55,z+4,5.3,1.1,1.6,0x9c6b54);
+    box(scene,x+5,1.35,z+4,.2,.78,2,0x26374c);
+  } else {
+    solid(x, .55,z+3.6,12,1.1,2,venue.kind==='bank'?0x826e54:0x7c6688);
+    for(const offset of [-4,0,4]){
+      box(scene,x+offset,1.26,z+3.6,2,.28,.95,0xafd8de);
+      if(venue.kind==='jewellery')box(scene,x+offset,1.46,z+3.6,.31,.25,.31,0xf4cb58,0x72551c);
+    }
+  }
+}
+const remoteAvatar=avatar.clone(true);
+scene.add(remoteAvatar);
+remoteAvatar.visible=false;
+const coop=setupCoop($,({x,z,heading,look,driving})=>{
+  remoteAvatar.visible=true;
+  remoteAvatar.position.set(x,.5,z);
+  remoteAvatar.rotation.y=heading;
+  remoteAvatar.scale.setScalar(driving?1.24:1);
+  dress(remoteAvatar,look);
+},()=>{remoteAvatar.visible=false;});
+let indoors=null;
+function availableVenue(){
+  if(active)return null;
+  if(indoors)return distanceTo(indoors.room.x,indoors.room.z-5.6)<3?indoors:null;
+  return venues.find(venue=>distanceTo(venue.doorX,venue.doorZ)<3);
+}
+function useVenue(){
+  if(paused)return;
+  const venue=availableVenue();
+  if(!venue)return;
+  if(indoors){
+    indoors=null;
+    player.position.set(venue.doorX,.52,venue.doorZ);
+    orbit=0;
+  }else if(venue.kind==='metro'){
+    const destination=venues.find(other=>other.kind==='metro'&&other!==venue);
+    player.position.set(destination.doorX,.52,destination.doorZ);
+  }else{
+    indoors=venue;
+    player.position.set(venue.room.x,.52,venue.room.z-4);
+    orbit=0;
+  }
+  player.velocity.setZero();
+}
+$('venue').onclick=useVenue;
 
 function makeCar(x,z,color,heading) {
   const mesh=new T.Group();
@@ -196,6 +326,7 @@ function interact(){
   }
 }
 function reset(){
+  indoors=null;
   if(active){
     const car=active;
     car.physics.position.set(3,1.12,10);
@@ -217,6 +348,7 @@ function setPaused(value){
   $('pause').hidden=value;
   $('touch').hidden=value;
   $('action').hidden=true;
+  $('venue').hidden=true;
   $('start').textContent=started?'Resume game':'Enter city';
 }
 $('start').onclick=()=>{started=true;setPaused(false)};
@@ -228,6 +360,7 @@ window.addEventListener('keydown',event=>{
   if(event.repeat)return;
   if(event.code==='Escape'&&started)setPaused(!paused);
   if(event.code==='KeyE')interact();
+  if(event.code==='KeyF')useVenue();
   if(event.code==='KeyR'&&!paused)reset();
 });
 window.addEventListener('keyup',event=>keys.delete(event.code));
@@ -264,7 +397,7 @@ function updateMissions(){
     try{localStorage.setItem('metroverse-mission',mission)}catch{}
   }
   const next=tasks[mission];
-  marker.visible=Boolean(next);
+  marker.visible=Boolean(next)&&!indoors;
   if(next)marker.position.set(next.x,0,next.z);
   $('progress').textContent=next?'MISSION 0'+(mission+1)+' / 03':'3 / 3 DISPATCHES';
   $('objective').textContent=next?.title||'All dispatches delivered';
@@ -284,8 +417,9 @@ function move(dt){
     orbit-=turn;
     car.physics.quaternion.setFromEuler(0,car.heading,0);
     car.physics.aabbNeedsUpdate=true;
-    car.physics.velocity.x=Math.sin(car.heading)*car.speed;
-    car.physics.velocity.z=Math.cos(car.heading)*car.speed;
+    const traction=1-Math.exp(-dt*(boost?14:8));
+    car.physics.velocity.x=T.MathUtils.lerp(car.physics.velocity.x,Math.sin(car.heading)*car.speed,traction);
+    car.physics.velocity.z=T.MathUtils.lerp(car.physics.velocity.z,Math.cos(car.heading)*car.speed,traction);
   }else{
     const x=Math.sin(orbit)*forward-Math.cos(orbit)*right;
     const z=Math.cos(orbit)*forward+Math.sin(orbit)*right;
@@ -301,7 +435,7 @@ function move(dt){
   world.step(1/120,dt,8);
   if(active){
     const actual=active.physics.velocity.x*Math.sin(active.heading)+active.physics.velocity.z*Math.cos(active.heading);
-    if(Math.abs(actual)<Math.abs(active.speed))active.speed=actual;
+    if(Math.abs(actual)<Math.abs(active.speed)*.45 && Math.abs(active.speed)>5)active.speed=actual*.55;
   }
 }
 function drawMap(){
@@ -309,6 +443,7 @@ function drawMap(){
   const mx=x=>85+(x-p.x)*scale, mz=z=>85+(z-p.z)*scale;
   minimap.fillStyle='#172635';
   minimap.fillRect(0,0,170,170);
+  if(indoors){minimap.fillStyle='#b2ffdf';minimap.font='13px system-ui';minimap.textAlign='center';minimap.fillText(indoors.name,85,85,125);return;}
   for(const road of roads){
     minimap.fillStyle='#31475a';
     minimap.fillRect(mx(road-6.5),mz(-150),13*scale,300*scale);
@@ -318,6 +453,7 @@ function drawMap(){
     minimap.fillStyle=block.park?'#31594b':'#465e70';
     minimap.fillRect(mx(block.x-11),mz(block.z-11),22*scale,22*scale);
   }
+  for(const venue of venues){minimap.fillStyle=venue.kind==='metro'?'#73e0d3':'#c2aaf0';minimap.fillRect(mx(venue.x)-2,mz(venue.z)-2,4,4);}
   const task=tasks[mission];
   if(task){
     minimap.fillStyle='#ffd475';
@@ -365,6 +501,7 @@ function frame(time){
   hemisphere.intensity=.65+daylight*1.6;
   sun.intensity=daylight*2.6;
   windowMaterial.emissive.setHex(daylight<.45?0x9d632a:0x121b20);
+  lamps[0].material.emissiveIntensity=1+4*(1-daylight);
   avatar.visible=!active;
   avatar.position.set(player.position.x,player.position.y,player.position.z);
   avatar.rotation.y=facing;
@@ -391,6 +528,10 @@ function frame(time){
     $('action').textContent=active?'Exit car · E':'Enter car · E';
     $('boost').textContent=active?'Brake':'Sprint';
     $('clock').textContent=String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0');
+    const venue=availableVenue();
+    $('venue').hidden=paused||!venue;
+    $('venue').textContent=venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
+    coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     drawMap();
   }
   marker.scale.setScalar(1+Math.sin(time/245)*.05);
