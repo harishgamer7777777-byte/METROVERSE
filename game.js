@@ -615,6 +615,7 @@ function makeBike(x,z,model,heading){
   bike.wheelRadius=radius;
   return bike;
 }
+let garageOverride=false;
 const models=[
   {name:'Metro Compact',desc:'Balanced city hatchback',variant:'compact',color:0xb689ed,top:25,accel:14},
   {name:'Harbor Pickup',desc:'Heavy utility truck',variant:'pickup',color:0xebb065,top:23,accel:12},
@@ -627,6 +628,8 @@ const models=[
   {name:'Apex Rally 450',desc:'Tall enduro bike with quick low-speed steering',variant:'rally',color:0xf87922,top:31,accel:20,bike:true},
   {name:'Foundry Service Van',desc:'Utility van with slower acceleration',variant:'van',color:0xe1ab4c,top:22,accel:10},
   {name:'Ridge Rescue Pickup',desc:'Quick-response utility truck',variant:'pickup',color:0xe84b3e,top:29,accel:16},
+  {name:'Sable Sprint R',desc:'Lightweight track coupe',variant:'coupe',color:0xef8354,top:38,accel:23},
+  {name:'Fernwild Expedition',desc:'Forest utility 4×4',variant:'utility',color:0x788f50,top:26,accel:17},
   {name:'Trail Dirt Bike',desc:'Stunt motorcycle',variant:'dirt',color:0xffa73f,top:28,accel:17,bike:true}
 ];
 const cars=[
@@ -766,7 +769,8 @@ const waterHere=()=>!active&&!indoors&&isWater(player.position.x,player.position
 const ramps=[
   {name:'Downtown Stunt Ramp',x:0,z:67,angle:-.26,width:5.7,length:12},
   {name:'West End Stunt Ramp',x:-40,z:-65,angle:.31,width:5.9,length:13},
-  {name:'East Avenue Launch',x:80,z:104,angle:-.33,width:6.3,length:14}
+  {name:'East Avenue Launch',x:80,z:104,angle:-.33,width:6.3,length:14},
+  {name:'Foundry Container Jump',x:-48,z:-337,angle:-.34,width:9,length:29}
 ];
 for(const {name,x,z,angle,width,length} of ramps){
   const thickness=.36,y=Math.sin(Math.abs(angle))*length/2-.47;
@@ -781,6 +785,18 @@ for(const {name,x,z,angle,width,length} of ramps){
     edge.rotation.x=angle;
   }
   sign(name,x+width*.73,2.1,z-Math.sign(-angle)*5,angle<0?Math.PI:0,5.9);
+}
+for(const [x,z,color] of [[-64,-316,0x995345],[-32,-316,0x487889],[-64,-352,0xb98142],[-32,-352,0x537268]]){
+  solid(x,1.35,z,3.15,2.7,11.8,color);
+  for(let i=-5;i<=5;i++)box(scene,x+1.585,1.35,z+i,.05,2.3,.11,0x33434c);
+}
+const hillPin={name:'Foundry Hill Trail',x:58,z:-300};
+for(const [z,angle] of [[-312,.19],[-337,-.19]]){
+  const slope=box(scene,58,2.27,z,17,.36,25.5,0x7e7156);
+  slope.rotation.x=angle;
+  const collider=body(58,2.27,z,new C.Box(new C.Vec3(8.5,.18,12.75)));
+  collider.quaternion.setFromEuler(angle,0,0);
+  collider.aabbNeedsUpdate=true;
 }
 const circuitGate={name:'Circuit Gate',x:0,z:33};
 const trackZ=235, trackX=57, trackDepth=31, raceLaps=2, raceGates=8;
@@ -1339,6 +1355,7 @@ const locations=[
   ...provingLocations,
   motorPark,
   foundryService,
+  hillPin,
   towerLocation,
   housePin,
   {name:'Downtown Spawn',x:0,z:10},
@@ -1921,17 +1938,43 @@ try{
     cars.push(homeStoredCar);
   }
 }catch{}
+const garagePrice=model=>model===models[0]?0:Math.round(model.top*2.5+model.accel);
+const garageAccess=model=>garageOverride||!garagePrice(model)||campaign.ownedVehicles.includes(model.name);
+function garageBalance(){
+  return 'Credits: '+campaign.credits+(garageOverride?' · Full garage access':'');
+}
 function openGarage(){
   if(paused||active||transfer||race||garage.open)return;
   keys.clear();
   pointerKeys.clear();
-  $('garage-status').textContent=indoors?'Go outside to spawn a vehicle.':'';
+  $('garage-status').textContent=indoors?'Go outside to spawn a vehicle.':garageBalance();
   $('garage-search').value='';
   filterGarage();
   garage.showModal();
 }
 $('garage-button').onclick=openGarage;
+$('garage-search').addEventListener('keydown',event=>{
+  if(event.key!=='Enter'||event.target.value.trim().toLowerCase()!=='hash')return;
+  event.preventDefault();
+  garageOverride=true;
+  event.target.value='';
+  $('garage-status').textContent=garageBalance();
+  filterGarage();
+});
 function spawnVehicle(model){
+  if(!garageAccess(model)){
+    const price=garagePrice(model);
+    if(campaign.credits<price){
+      $('garage-status').textContent='Need '+price+' credits to unlock '+model.name+'. '+garageBalance();
+      return;
+    }
+    campaign.credits-=price;
+    campaign.ownedVehicles.push(model.name);
+    saveCampaign();
+    filterGarage();
+    $('garage-status').textContent=model.name+' unlocked. Select it again to spawn. '+garageBalance();
+    return;
+  }
   if(active||indoors||race){
     $('garage-status').textContent='Find an outdoor spot on foot.';
     return;
@@ -2002,10 +2045,11 @@ companion.children.at(-1).visible=false;
 scene.add(companion);
 let lead=Number($('character').value)||0,following=true,teamNotice='',teamNoticeTime=0;
 const initialProfile=()=>({energy:100,hygiene:100,fitness:0,shirt:null});
-const campaign={bond:28,credits:120,memory:'',profiles:[initialProfile(),initialProfile(),initialProfile()]};
+const campaign={ownedVehicles:[],bond:28,credits:120,memory:'',profiles:[initialProfile(),initialProfile(),initialProfile()]};
 try{
   const saved=JSON.parse(localStorage.getItem('metroverse-campaign'));
   if(saved){
+    campaign.ownedVehicles=Array.isArray(saved.ownedVehicles)?models.filter(model=>saved.ownedVehicles.includes(model.name)).map(model=>model.name):[];
     campaign.bond=T.MathUtils.clamp(Number(saved.bond)||0,0,100);
     campaign.credits=Math.max(0,Number(saved.credits)||0);
     campaign.memory=typeof saved.memory==='string'?saved.memory:'';
@@ -2219,7 +2263,11 @@ function openActivities(){
 }
 function filterGarage(){
   const query=$('garage-search').value.trim().toLowerCase();
-  for(const button of $('garage-options').children)button.hidden=!button.textContent.toLowerCase().includes(query);
+  for(const [index,button] of [...$('garage-options').children].entries()){
+    const model=models[index];
+    button.firstChild.textContent=model.name+(garageAccess(model)?' · Spawn':' · Unlock '+garagePrice(model)+' credits');
+    button.hidden=!button.textContent.toLowerCase().includes(query);
+  }
 }
 $('garage-search').oninput=filterGarage;
 let audio,headlamps=true;
