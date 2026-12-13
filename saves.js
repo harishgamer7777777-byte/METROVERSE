@@ -22,7 +22,7 @@ function check(key,raw){
       ['', 'Help first','Take the lead'].includes(d.memory)&&Array.isArray(d.profiles)&&d.profiles.length===3&&
       d.profiles.every(p=>p&&finite(p.energy,0,100)&&finite(p.hygiene,0,100)&&finite(p.fitness,0,8)&&(p.shirt===null||finite(p.shirt,0,0xffffff)));
     if(key==='hpx-home-parking')return Boolean(d)&&typeof d.name==='string'&&d.name.length<=80&&
-      [null,'compact','pickup','coupe','utility','van'].includes(d.variant)&&finite(d.x,22.6,26.4)&&
+      [null,'compact','pickup','coupe','utility','van','razor','strada'].includes(d.variant)&&finite(d.x,22.6,26.4)&&
       finite(d.z,-59.2,-54.8)&&finite(d.heading,-10000,10000)&&finite(d.condition,15,100)&&
       finite(d.top,15,45)&&finite(d.accel,6,25)&&finite(d.color,0,0xffffff);
   }catch{return false;}
