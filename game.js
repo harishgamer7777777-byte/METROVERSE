@@ -316,6 +316,15 @@ for(const [index,venue] of venues.entries()){
   const x=173+(index%3)*25;
   const z=-20+Math.floor(index/3)*25;
   venue.room={x,z};
+  const outward=Math.sign(venue.doorZ-venue.z);
+  function entry(px,pz,side){
+    const leaf=box(scene,px,1.2,pz,2.18,2.4,.12,venue.color);
+    for(const dx of [-1.24,1.24])box(scene,px+dx,1.28,pz,.22,2.56,.3,0x384855);
+    box(scene,px,2.49,pz,2.7,.24,.3,0x384855);
+    return {x:px,z:pz,side,leaf,open:false};
+  }
+  venue.entry=entry(venue.doorX,venue.doorZ-.72*outward,outward);
+  venue.exit=entry(x,z-5.6,1);
   solid(x,-.25,z,19,.5,17,0xbac2bd);
   solid(x,2,z-8.5,19,4,.6,0x5a6f82);
   solid(x,2,z+8.5,19,4,.6,0x5a6f82);
@@ -454,6 +463,46 @@ function availableVenue(){
   if(indoors)return distanceTo(indoors.room.x,indoors.room.z-5.6)<3?indoors:null;
   return venues.find(venue=>distanceTo(venue.doorX,venue.doorZ)<3);
 }
+function venueDoor(){
+  const venue=availableVenue();
+  if(!venue?.entry)return null;
+  const door=indoors?venue.exit:venue.entry;
+  const p=position();
+  return Math.abs(p.x-door.x)<1.9&&Math.abs(p.z-door.z)<2.1?door:null;
+}
+function tickVenueDoors(dt){
+  for(const venue of venues){
+    if(!venue.entry)continue;
+    for(const door of [venue.entry,venue.exit]){
+      door.leaf.position.x=T.MathUtils.lerp(door.leaf.position.x,door.x+(door.open?2.28:0),1-Math.exp(-dt*10));
+    }
+  }
+  if(active||race||transfer)return;
+  const venue=availableVenue();
+  if(!venue?.entry)return;
+  const door=indoors?venue.exit:venue.entry;
+  const p=player.position;
+  const depth=(p.z-door.z)*door.side;
+  if(Math.abs(p.x-door.x)>.86||depth>-.13||depth<-1.55||p.y>1.1)return;
+  if(!door.open||Math.abs(door.leaf.position.x-door.x)<1.85){
+    p.z=door.z+door.side*.18;
+    if(player.velocity.z*door.side<0)player.velocity.z=0;
+    player.aabbNeedsUpdate=true;
+    return;
+  }
+  door.open=false;
+  if(indoors){
+    indoors=null;
+    player.position.set(venue.doorX,.52,venue.doorZ+venue.entry.side*.75);
+  }else{
+    indoors=venue;
+    onJobVenue(venue);
+    player.position.set(venue.room.x,.52,venue.room.z-4);
+  }
+  orbit=0;
+  player.velocity.setZero();
+  player.aabbNeedsUpdate=true;
+}
 function useVenue(){
   if(paused)return;
   if(tower.riding())return;
@@ -467,20 +516,9 @@ function useVenue(){
   if(race){leaveRace();return;}
   if(!job&&!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4){enterRace();return;}
   const venue=availableVenue();
-  if(!venue)return;
-  if(indoors){
-    indoors=null;
-    player.position.set(venue.doorX,.52,venue.doorZ);
-    orbit=0;
-  }else if(venue.kind==='metro'){
-    const destination=venues.find(other=>other.kind==='metro'&&other!==venue);
-    player.position.set(destination.doorX,.52,destination.doorZ);
-  }else{
-    indoors=venue;
-    onJobVenue(venue);
-    player.position.set(venue.room.x,.52,venue.room.z-4);
-    orbit=0;
-  }
+  if(venue?.kind!=='metro')return;
+  const destination=venues.find(other=>other.kind==='metro'&&other!==venue);
+  player.position.set(destination.doorX,.52,destination.doorZ);
   player.velocity.setZero();
 }
 $('venue').onclick=useVenue;
@@ -877,6 +915,8 @@ function interact(){
   if(paused||race||transfer||tower.riding())return;
   if(!active&&home.atEntry(position())){home.toggleEntry(position());return;}
   if(!active&&tower.doorNear(position())){tower.toggleDoor(position());return;}
+  const entrance=venueDoor();
+  if(entrance){entrance.open=!entrance.open;return;}
   if(isRoadCar(active)){if(!active.airborne)beginTransfer(active,'exit');return;}
   if(!active&&!safari.doorNear(position())){
     const candidate=nearestCar();
@@ -2257,6 +2297,7 @@ function frame(time){
     updateCruisers(dt);
     if(home.tick(dt,position()))world.broadphase.dirty=true;
     tower.tick(dt,player);
+    tickVenueDoors(dt);
     world.broadphase.dirty=true;
     if(transfer)tickTransfer(dt);
     else if(!tower.riding()&&(!race||race.time>=0))move(dt);
@@ -2403,8 +2444,9 @@ function frame(time){
     const callLift=!active&&tower.canCall(position());
     $('mode').textContent=transfer?(transferPose?.label||'Driver door'):active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
     $('speed').textContent=active?Math.round(Math.abs(active.speed)*(active.boat?1.94384:3.6))+(active.boat?' kn':' km/h'):'';
-    $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door&&!towerDoor&&!homeDoor);
-    $('action').textContent=race?'Race again · R':homeDoor?(home.doorOpen()?'Close home door · E':'Open home door · E'):towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
+    const entrance=venueDoor();
+    $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door&&!towerDoor&&!homeDoor&&!entrance);
+    $('action').textContent=race?'Race again · R':homeDoor?(home.doorOpen()?'Close home door · E':'Open home door · E'):towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):entrance?(entrance.open?'Walk through doorway':'Open building door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
     $('boost').textContent=active?'Brake':'Sprint';
     $('jump').hidden=Boolean(active);
     $('condition').hidden=!active||Boolean(race);
@@ -2418,8 +2460,8 @@ function frame(time){
     $('team-tools').hidden=paused||Boolean(active);
     $('hold-partner').textContent=following?'Hold · Y':'Follow · Y';
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
-    $('venue').hidden=paused||!(venue||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
-    $('venue').textContent=homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?'Activities · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
+    $('venue').hidden=paused||!(venue?.kind==='metro'||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
+    $('venue').textContent=homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?'Activities · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?.kind==='metro'?'Ride metro · F':'';
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     const local=nearbyLocal();
     $('talk').hidden=paused||(!local&&!partnerNearby())||Boolean(active);
