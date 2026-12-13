@@ -133,12 +133,15 @@ export function buildCoast(scene,solid,body,physicsLib,sign){
   surface.position.set(-301.5,-.12,81);
   scene.add(surface);
   const boats=[{name:'Marina Runabout',personal:false,color:0xf0ac59,x:-271,z:86,top:18,accel:7},
-    {name:'Harbor Jet Ski',personal:true,color:0x66dcce,x:-277,z:74,top:24,accel:11}].map(spec=>{
+    {name:'Harbor Jet Ski',personal:true,color:0x66dcce,x:-277,z:74,top:24,accel:11,homeHeading:Math.PI}].map(spec=>{
     const {model,wake}=boatShape(scene,spec.personal,spec.color);
     const physics=body(spec.x,0,spec.z,new physicsLib.Box(new physicsLib.Vec3(.54,.35,1.15)),0);
     physics.type=physicsLib.Body.KINEMATIC;
+    const heading=spec.homeHeading??0;
     model.position.set(spec.x,0,spec.z);
-    return {...spec,mesh:model,wake,physics,boat:true,speed:0,heading:0,condition:100,rest:0,airborne:false};
+    model.rotation.y=heading;
+    physics.quaternion.setFromEuler(0,heading,0);
+    return {...spec,mesh:model,wake,physics,boat:true,speed:0,heading,condition:100,rest:0,airborne:false};
   });
   return {boats,water:normal};
 }
