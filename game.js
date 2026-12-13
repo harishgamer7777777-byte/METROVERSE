@@ -525,7 +525,35 @@ function useVenue(){
 $('venue').onclick=useVenue;
 
 function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
-  const mesh=createRoadCar(color,variant==='razor'||variant==='strada'?'coupe':variant);
+  const heavy=['loader','haul','tanker'].includes(variant);
+  const mesh=createRoadCar(color,heavy?'pickup':variant==='razor'||variant==='strada'?'coupe':variant);
+  if(heavy){
+    box(mesh,0,.10,-.15,1.95,.20,3.34,0x26303a);
+    if(variant==='loader'){
+      box(mesh,0,1.36,-.31,1.30,.85,1.03,0x374b55);
+      box(mesh,0,1.83,-.31,1.47,.15,1.18,color);
+      for(const x of [-.72,.72]){
+        const arm=box(mesh,x,.83,1.08,.18,.22,1.52,color);
+        arm.rotation.x=.38;
+      }
+      box(mesh,0,.21,1.98,1.88,.37,.48,0x424d54);
+      for(let i=-2;i<=2;i++)box(mesh,i*.32,.10,2.22,.22,.09,.23,0x707c81);
+    }else{
+      box(mesh,0,1.27,.89,1.6,.88,1.11,color);
+      box(mesh,0,1.37,1.45,1.29,.36,.04,0x345365);
+      if(variant==='tanker'){
+        const tank=new T.Mesh(new T.CylinderGeometry(.67,.67,2.08,22),material(0xbac9ce));
+        tank.rotation.x=Math.PI/2;
+        tank.position.set(0,1.08,-.58);
+        mesh.add(tank);
+        for(const x of [-.65,.65])box(mesh,x,1.08,-.58,.06,.18,1.65,0x3599c1);
+      }else{
+        box(mesh,0,1.22,-.62,1.83,1.31,2.0,0x566f80);
+        for(let i=-4;i<=4;i++)for(const x of [-.93,.93])
+          box(mesh,x,1.23,-.62+i*.20,.045,1.22,.05,0x78909d);
+      }
+    }
+  }
   if(variant==='razor'){
     box(mesh,0,.29,1.73,1.67,.075,.42,0x182027);
     for(const x of [-.58,.58])box(mesh,x,.70,-1.52,.09,.46,.12,0x222a30);
@@ -540,12 +568,51 @@ function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
   }
   scene.add(mesh);
   if(visualOnly){mesh.visible=false;return {mesh};}
-  const physics=body(x,1.12,z,new C.Box(new C.Vec3(1.03,.63,1.86)),920);
+  const physics=body(x,1.12,z,new C.Box(new C.Vec3(1.03,.63,heavy?2.10:1.86)),heavy?1850:920);
   const car=vehicleDynamics(mesh,physics,heading);
   car.modelSpec={color,variant};
-  car.steeringRate=variant==='razor'?1.57:variant==='strada'?1.93:1.85;
+  car.steeringRate=heavy?1.19:variant==='razor'?1.57:variant==='strada'?1.93:1.85;
   return car;
 }
+const transformButton=document.createElement('button');
+transformButton.type='button';
+transformButton.hidden=true;
+transformButton.style.cssText='position:fixed;top:48%;right:12px;z-index:6';
+transformButton.onclick=toggleVehicleForm;
+document.body.append(transformButton);
+function toggleVehicleForm(){
+  const car=active;
+  if(paused||!car||car.boat||car.airborne||transfer||race)return;
+  if(!car.robot){
+    const originalParts=[...car.mesh.children];
+    const rig=new T.Group(),paint=car.modelSpec?.color??0xe8b956;
+    car.mesh.add(rig);
+    box(rig,0,1.66,0,.95,.72,.52,paint);
+    box(rig,0,2.22,0,.47,.43,.46,0x374b5d);
+    box(rig,0,2.25,.24,.36,.09,.045,0x8af5ed,0x8af5ed);
+    const limbs=[];
+    for(const side of [-1,1]){
+      for(const [x,y,h] of [[side*.65,1.91,.76],[side*.28,1.30,1.08]]){
+        const joint=new T.Group();
+        joint.position.set(x,y,0);
+        rig.add(joint);
+        box(joint,0,-h*.5,0,.31,h,.35,paint);
+        box(joint,0,-h+.04,.10,.36,.18,.48,0x263542);
+        limbs.push(joint);
+      }
+    }
+    car.robot={rig,limbs,originalParts,visibleParts:[],enabled:false,time:0};
+  }
+  const robot=car.robot;
+  robot.enabled=!robot.enabled;
+  if(robot.enabled){
+    robot.visibleParts=robot.originalParts.filter(part=>part.visible);
+    for(const part of robot.visibleParts)part.visible=false;
+  }else for(const part of robot.visibleParts)part.visible=true;
+  robot.rig.visible=robot.enabled;
+  sayCombat(robot.enabled?'Robot form · B to switch back':'Vehicle form');
+}
+
 function vehicleDynamics(mesh,physics,heading,bike=false){
   physics.linearDamping=.05;
   const car={mesh,physics,heading,bike,rest:bike ? .48 : .63,speed:0,condition:100,impact:0,steer:0,bounce:0,airborne:false,airTime:0,pitch:0,top:27,accel:14};
@@ -583,6 +650,16 @@ function makeBike(x,z,model,heading){
   box(mesh,0,1.07,.63,.61,.08,.1,0x384c58);
   box(mesh,0,.84,.77,.22,.1,.11,0xe6fbff,0x527b8a);
   box(mesh,0,.48,0,.28,.27,.42,0x58636c);
+  if(model.variant==='cruiser'){
+    box(mesh,0,.77,.24,.51,.30,.58,model.color);
+    for(const x of [-.29,.29])box(mesh,x,.37,-.35,.11,.14,1.09,0xa7b5bf);
+    box(mesh,0,1.05,.56,.65,.065,.08,0x252b35);
+  }
+  if(model.variant==='scooter'){
+    box(mesh,0,.51,.08,.50,.13,.70,0x34404a);
+    box(mesh,0,.74,.44,.52,.53,.31,model.color);
+    box(mesh,0,.72,-.41,.50,.40,.51,model.color);
+  }
   if(model.variant==='circuit'){
     const nose=box(mesh,0,.90,.49,.48,.28,.57,model.color);
     nose.rotation.x=-.27;
@@ -630,6 +707,11 @@ const models=[
   {name:'Ridge Rescue Pickup',desc:'Quick-response utility truck',variant:'pickup',color:0xe84b3e,top:29,accel:16},
   {name:'Sable Sprint R',desc:'Lightweight track coupe',variant:'coupe',color:0xef8354,top:38,accel:23},
   {name:'Fernwild Expedition',desc:'Forest utility 4×4',variant:'utility',color:0x788f50,top:26,accel:17},
+  {name:'Quarry Backhoe',desc:'Construction loader with bucket',variant:'loader',color:0xeab637,top:15,accel:9},
+  {name:'Foundry Freight Truck',desc:'Heavy box truck',variant:'haul',color:0xc25743,top:21,accel:8},
+  {name:'Sable Water Lorry',desc:'Utility truck with a cylindrical water tank',variant:'tanker',color:0x5aadd6,top:20,accel:8},
+  {name:'Nightline Cruiser',desc:'Low road bike with twin exhaust',variant:'cruiser',color:0x683a51,top:29,accel:14,bike:true},
+  {name:'Metro Step-Through',desc:'Compact city scooter',variant:'scooter',color:0x8ed4ab,top:18,accel:12,bike:true},
   {name:'Trail Dirt Bike',desc:'Stunt motorcycle',variant:'dirt',color:0xffa73f,top:28,accel:17,bike:true}
 ];
 const cars=[
@@ -989,6 +1071,7 @@ function interact(){
   if(!active&&tower.doorNear(position())){tower.toggleDoor(position());return;}
   const entrance=venueDoor();
   if(entrance){entrance.open=!entrance.open;return;}
+  if(active?.robot?.enabled){toggleVehicleForm();return;}
   if(isRoadCar(active)){if(!active.airborne)beginTransfer(active,'exit');return;}
   if(!active&&!safari.doorNear(position())){
     const candidate=nearestCar();
@@ -1093,6 +1176,7 @@ window.addEventListener('keydown',event=>{
   if(event.code==='Escape'&&started)setPaused(!paused);
   if(event.code==='Space'&&!paused&&!active)jumpQueued=true;
   if(event.code==='KeyE')interact();
+  if(event.code==='KeyB')toggleVehicleForm();
   if(event.code==='KeyF')useVenue();
   if(event.code==='KeyG')talk();
   if(event.code==='KeyQ')cycleWeapon();
@@ -2485,6 +2569,13 @@ function frame(time){
       car.rider.visible=car===active;
       if(car.rider.visible)renderHuman(car.rider,dt,{seated:true});
     }
+    if(car.robot?.enabled){
+      const robot=car.robot;
+      if(playing)robot.time+=dt*Math.abs(car.speed)*1.1;
+      robot.limbs.forEach((limb,i)=>{
+        limb.rotation.x=Math.sin(robot.time+i*Math.PI/2)*Math.min(.55,Math.abs(car.speed)*.055);
+      });
+    }
     animateRoadCar(car.mesh,car.speed,car.steer,playing?dt:0);
     if(renderer.shadowMap.enabled&&car===active)car.mesh.traverse(part=>{if(part.isMesh)part.castShadow=true;});
     for(const {fork,wheel,rim,front} of car.wheels||[]){
@@ -2497,6 +2588,8 @@ function frame(time){
     car.pitch=T.MathUtils.lerp(car.pitch,car===active?T.MathUtils.clamp(-car.physics.velocity.y*.037,-.3,.32):0,1-Math.exp(-dt*8));
     car.mesh.rotation.x=car.pitch+car.bounce*.5;
   }
+  transformButton.hidden=!active||Boolean(active.boat)||Boolean(race)||paused;
+  transformButton.textContent=active?.robot?.enabled?'Vehicle form · B':'Robot form · B';
   $('impact').style.opacity=String(Math.max(playerHit,active?.impact??0)*.9);
   const jumpHeight=Math.max(0,p.y-(active?.rest??.5));
   const faceView=view===2;
