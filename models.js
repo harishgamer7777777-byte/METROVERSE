@@ -28,6 +28,25 @@ function pivot(parent,x,y,z){
   return joint;
 }
 const actors=new WeakMap();
+const collarGeometry=new T.TorusGeometry(1,.10,5,20);
+function torsoGeometry(){
+  const profile=[[.27,.138,.094],[.33,.166,.104],[.47,.186,.117],[.57,.212,.127],[.65,.242,.129],[.705,.229,.113],[.753,.156,.083],[.785,.079,.066]];
+  const positions=[],indices=[],segments=20;
+  for(const [y,width,depth] of profile)for(let i=0;i<segments;i++){
+    const angle=Math.PI*2*i/segments;
+    positions.push(Math.cos(angle)*width,y,Math.sin(angle)*depth);
+  }
+  for(let row=0;row<profile.length-1;row++)for(let i=0;i<segments;i++){
+    const a=row*segments+i,b=row*segments+(i+1)%segments;
+    indices.push(a,a+segments,b,b,a+segments,b+segments);
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+const shirtGeometry=torsoGeometry();
 const eyes=mat(0xf2eee6,.48),pupil=mat(0x272631,.4),pants=mat(0x303f56,.86),shoes=mat(0x1a2029);
 
 export function renderHuman(actor,dt,pose={}){
@@ -38,8 +57,9 @@ export function renderHuman(actor,dt,pose={}){
     const rig=new T.Group();
     rig.name='MetroHumanRig';
     const initial=mat(0x829790);
-    const shirt=oval(rig,initial,0,.55,0,.231,.294,.123,fine);
-    const chest=oval(rig,initial,0,.656,.005,.261,.164,.13);
+    const shirt=shape(rig,shirtGeometry,initial,0,0,0);
+    const collar=shape(rig,collarGeometry,initial,0,.779,.008,.08,.07,.07);
+    collar.rotation.x=Math.PI/2;
     const hips=oval(rig,pants,0,.32,-.006,.173,.124,.096);
     const neck=oval(rig,initial,0,.829,0,.065,.126,.066);
     const head=pivot(rig,0,1.044,.008);
@@ -77,14 +97,16 @@ export function renderHuman(actor,dt,pose={}){
     }
     for(const old of actor.children.slice(0,8))old.visible=false;
     actor.add(rig);
-    model={rig,shirt,chest,hips,head,hair,brow,tufts,skin,arms,legs,lips,clock:0};
+    model={rig,shirt,collar,hips,head,hair,brow,tufts,skin,arms,legs,lips,clock:0};
     actors.set(actor,model);
   }
   const old=actor.children;
   const skin=old[1].material.color.getHex();
   const shirt=mat(old[0].material.color.getHex(),.85);
   const hair=mat(old[2].material.color.getHex(),.81);
-  model.shirt.material=model.chest.material=shirt;
+  model.shirt.material=shirt;
+  const collarColor=old[0].material.color.clone().multiplyScalar(.53).getHex();
+  model.collar.material=mat(collarColor,.86);
   model.hair.material=hair;
   for(const mesh of [...model.brow,...model.tufts])mesh.material=hair;
   for(const mesh of model.skin)mesh.material=mat(skin,.76);
@@ -101,7 +123,7 @@ export function renderHuman(actor,dt,pose={}){
     target(arm.shoulder,'x',pose.aim||pose.seated?-1.13:-stride*.55);
     target(arm.elbow,'x',pose.aim?-.28:pose.seated?-.57:-.09-Math.abs(stride)*.31);
   }
-  model.rig.position.y=pose.seated?.12:Math.sin(model.clock*2.3)*.009;
+  model.rig.position.y=pose.seated?.12:-.06+Math.sin(model.clock*2.3)*.008;
   target(model.head,'y',pose.aim?0:Math.sin(model.clock*.71)*.09);
   model.lips.scale.y=.008+(pose.talking?Math.abs(Math.sin(model.clock*17))*.007:0);
 }
