@@ -1590,6 +1590,16 @@ function drawMap(){
 }
 
 const parkHabitat=layout.find(block=>block.park);
+const marketPin={name:'Cedar Park Market',x:parkHabitat.x,z:parkHabitat.z};
+for(const side of [-1,1])for(const row of [-1,0,1]){
+  const x=marketPin.x+side*4.2,z=marketPin.z+row*4;
+  solid(x,.55,z,2.45,1.1,1.25,0x927657);
+  for(const dx of [-1.12,1.12])box(scene,x+dx,1.45,z,.09,2.8,.09,0x566572);
+  for(let i=0;i<7;i++)box(scene,x+(i-3)*.36,2.65,z,.36,.10,2.15,
+    i%2?0xf4dcaa:(side<0?0xa84d55:0x4f837d));
+  for(let i=0;i<3;i++)box(scene,x+(i-1)*.65,1.20,z,.52,.22,.49,0x829356);
+}
+sign('CEDAR PARK MARKET',marketPin.x,2.6,marketPin.z+9,0,9);
 const updateWildlife=createWildlife(scene,parkHabitat);
 const locations=[
   ...venues.filter(venue=>venue.owner===0),
@@ -1598,6 +1608,7 @@ const locations=[
   ...ramps,
   ...coastalLocations,
   ...forestLocations,
+  marketPin,
   ...provingLocations,
   motorPark,
   airfield,
@@ -1648,7 +1659,7 @@ function drawRoute(ctx,p,target,mapX,mapZ){
   ctx.stroke();
 }
 function drawOverview(){
-  const mapX=value=>203+value*.315,mapZ=value=>253+value*.61;
+  const mapX=value=>value<-250?124.25+(value+250)*.165:value>150?250.25+(value-150)*.17:203+value*.315,mapZ=value=>253+value*.61;
   overview.fillStyle='#142233';
   overview.fillRect(0,0,360,360);
   overview.fillStyle='#4b675c';
@@ -1660,11 +1671,11 @@ function drawOverview(){
   overview.fillRect(mapX(-8.5),mapZ(-383),17*.315,234*.61);
   overview.fillRect(mapX(-76),mapZ(-278.5),153*.315,13*.61);
   overview.fillStyle='#324f36';
-  overview.fillRect(mapX(forest.west),mapZ(forest.north),(forest.east-forest.west)*.315,(forest.south-forest.north)*.61);
+  overview.fillRect(mapX(forest.west),mapZ(forest.north),mapX(forest.east)-mapX(forest.west),(forest.south-forest.north)*.61);
   overview.fillStyle='#8a8067';
   overview.fillRect(mapX(forest.west),mapZ(-85),(forest.east-forest.west)*.315,12.5*.61);
   overview.fillStyle='#275b70';
-  overview.fillRect(mapX(coast.west),mapZ(coast.north),(coast.edge-coast.west)*.315,86*.61);
+  overview.fillRect(mapX(coast.west),mapZ(coast.north),mapX(coast.edge)-mapX(coast.west),86*.61);
   overview.fillStyle='#a38d68';
   overview.fillRect(mapX(-250),mapZ(38),100*.315,86*.61);
   overview.fillStyle='#d0b28d';
