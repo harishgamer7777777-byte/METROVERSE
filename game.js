@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { buildTower, towerLocation, towerStops } from './tower.js';
 import { dressStreets, asphaltSurface } from './streetscape.js';
 import { cityPatrolZone, patrolSpawn, closestRoadNode, steerPatrol } from './road-pursuit.js';
 import { makeDriverTransfer, animateTransfer, driverSeat, roadPosition } from './driver-entry.js';
@@ -159,9 +160,11 @@ for (let i=0;i<roads.length-1;i++) for (let j=0;j<roads.length-1;j++) {
     lamps.push(box(scene,x-11,4.12,z-10.78,.46,.16,.74,0xe6d29b,0x544222));
   }
   const venue=venues.find(candidate=>candidate.x===x&&candidate.z===z);
-  const park=!venue&&(i+2*j)%7===0;
+  const towerBlock=x===60&&z===-20;
+  const park=!towerBlock&&!venue&&(i+2*j)%7===0;
   layout.push({x,z,park});
   box(scene,x,0.08,z,26.7,0.16,26.7,park?0x50735b:0x8b9da6);
+  if(towerBlock)continue;
   if(venue){landmark(venue);continue;}
   if (park) {
     for (const dx of [-8,8]) for (const dz of [-8,8]) {
@@ -202,6 +205,7 @@ windows.forEach(([x,y,z,w,h,d],index)=>{
 });
 scene.add(glass);
 dressStreets(scene,roads,layout);
+const tower=buildTower(scene,solid,body,C,box,sign);
 
 function actorShape(radius) {
   return new C.Sphere(radius);
@@ -444,7 +448,9 @@ function availableVenue(){
 }
 function useVenue(){
   if(paused)return;
+  if(tower.riding())return;
   if(jobAction()){performJobAction();return;}
+  if(!active&&tower.request(position()))return;
   const sighting=safariSpot();
   if(sighting){recordSighting(sighting);return;}
   if(activityAvailable()){openActivities();return;}
@@ -795,7 +801,8 @@ function cancelTransfer(){
   transferPose=null;
 }
 function interact(){
-  if(paused||race||transfer)return;
+  if(paused||race||transfer||tower.riding())return;
+  if(!active&&tower.doorNear(position())){tower.toggleDoor(position());return;}
   if(isRoadCar(active)){if(!active.airborne)beginTransfer(active,'exit');return;}
   if(!active&&!safari.doorNear(position())){
     const candidate=nearestCar();
@@ -827,6 +834,7 @@ function interact(){
   }
 }
 function reset(){
+  tower.reset();
   cancelTransfer();
   if(race){startRace();return;}
   indoors=null;
@@ -1140,6 +1148,7 @@ const locations=[
   ...ramps,
   ...coastalLocations,
   ...forestLocations,
+  towerLocation,
   {name:'Downtown Spawn',x:0,z:10},
   {name:'North Riverside',x:80,z:-80},
   {name:'East Avenue',x:58,z:0},
@@ -1255,6 +1264,8 @@ const symbols=['Circle','Square','Triangle','Star'];
 const relayGym=venues.find(venue=>venue.kind==='gym');
 const relayHome=venues.find(venue=>venue.owner===0);
 const stages={
+  towerPickup:{target:towerStops.lobby,detail:'Enter Harborline Tower and collect a parcel at reception.',action:'Collect office parcel'},
+  towerDelivery:{target:towerStops.office,detail:'Take the lift to floor 1 and deliver the parcel at the office desk.',action:'Deliver office parcel'},
   safariObserve:{target:{x:252,z:-104},detail:'Approach each of the three dinosaurs on foot and press F when Observe appears.'},
   safariReport:{target:{x:201,z:-53.65},detail:'Return to the research desk inside Fernwild Visitor Center.',action:'File safari report'},
   buoyOut:{target:{x:-317,z:57},detail:'Board a watercraft at Sable Marina, then reach the outer buoy.'},
@@ -1273,7 +1284,7 @@ const stages={
   hospital:{target:{x:hospital.doorX,z:hospital.doorZ},detail:'Exit the ambulance and go through the hospital entrance.'},
   handoff:{target:reception,detail:'Speak to the receptionist to hand over the patient.',action:'Hand over patient'}
 };
-const jobNames={vault:'The Meridian Job',medical:'Emergency Run',duo:'Night Relay',harbor:'Sable Channel Run',safari:'Fernwild Safari Survey'};
+const jobNames={vault:'The Meridian Job',medical:'Emergency Run',duo:'Night Relay',harbor:'Sable Channel Run',safari:'Fernwild Safari Survey',tower:'Downtown Office Delivery'};
 function jobTarget(){
   if(job?.phase==='safariObserve'){
     const next=safariSpecies.find(spec=>!job.sightings.has(spec.name));
@@ -1286,7 +1297,7 @@ function jobTarget(){
 }
 function startJob(kind){
   if(race)return;
-  job={kind,phase:kind==='vault'?'bank':kind==='duo'?'duoSignal':kind==='harbor'?'buoyOut':kind==='safari'?'safariObserve':'patient',time:0,sightings:new Set()};
+  job={kind,phase:kind==='vault'?'bank':kind==='duo'?'duoSignal':kind==='harbor'?'buoyOut':kind==='safari'?'safariObserve':kind==='tower'?'towerPickup':'patient',time:0,sightings:new Set()};
   if(kind==='duo'&&lead===2){lead=0;syncTeamLook();}
   jobResult='';
   onJobVenue(indoors);
@@ -1323,14 +1334,17 @@ $('start-medical').onclick=()=>startJob('medical');
 $('start-duo').onclick=()=>startJob('duo');
 $('start-harbor').onclick=()=>startJob('harbor');
 $('start-safari').onclick=()=>startJob('safari');
+$('start-tower').onclick=()=>startJob('tower');
 $('cancel-job').onclick=()=>{endJob('City job ended.');jobMenu.close();};
 function jobAction(){
   const stage=stages[job?.phase];
   return !active&&stage?.action&&(stage.lead===undefined||stage.lead===lead)&&(!stage.together||partnerNearby())&&(stage.target.room||null)===indoors&&
-    distanceTo(stage.target.x,stage.target.z)<3;
+    distanceTo(stage.target.x,stage.target.z)<3&&(stage.target.y===undefined||Math.abs(player.position.y-stage.target.y)<1);
 }
 function performJobAction(){
-  if(job.phase==='safariReport'){
+  if(job.phase==='towerPickup')job.phase='towerDelivery';
+  else if(job.phase==='towerDelivery')endJob('Downtown Office Delivery complete · +40 credits.',true);
+  else if(job.phase==='safariReport'){
     endJob('Fernwild Safari Survey complete · +40 credits.',true);
   }else if(job.phase==='duoSignal'){
     job.phase='duoParcel';
@@ -1402,7 +1416,7 @@ function showJobHud(){
   $('distance').textContent=indoors&&stage.target.room!==indoors?'Exit to street':Math.round(distanceTo(target.x,target.z))+' m';
   $('route-status').textContent=job.kind==='safari'?job.sightings.size+' / '+safariSpecies.length+' observed':job.time?Math.ceil(job.time)+' s left':'';
   marker.visible=!indoors||stage.target.room===indoors;
-  marker.position.set(target.x,0,target.z);
+  marker.position.set(target.x,target.y===undefined?0:target.y-.48,target.z);
 }
 const arsenal=[
   {name:'Unarmed'},
@@ -2030,8 +2044,10 @@ function frame(time){
     }
     if(!race)updateTraffic(dt);
     updateCruisers(dt);
+    tower.tick(dt,player);
+    world.broadphase.dirty=true;
     if(transfer)tickTransfer(dt);
-    else if(!race||race.time>=0)move(dt);
+    else if(!tower.riding()&&(!race||race.time>=0))move(dt);
     if(race)updateRace(dt);else updateJob(dt);
     updatePatrol(dt);
     hour=(hour+dt/14)%24;
@@ -2074,7 +2090,7 @@ function frame(time){
   if(swimming)companion.visible=false;
   weaponMesh.visible=Boolean(equipped)&&!active&&!transfer;
   if(renderer.shadowMap.enabled&&avatar.visible)avatar.traverse(part=>{if(part.isMesh)part.castShadow=true;});
-  if(avatar.visible)renderHuman(avatar,dt,{aim:Boolean(equipped)&&!swimming&&!transfer&&!active,seated:inDriverSeat||Boolean(transferPose?.seated),swimming,air:player.position.y>.8,talking:!$('conversation').hidden});
+  if(avatar.visible)renderHuman(avatar,dt,{aim:Boolean(equipped)&&!swimming&&!transfer&&!active,seated:inDriverSeat||Boolean(transferPose?.seated),swimming,air:!tower.inside(p)&&player.position.y>.8,talking:!$('conversation').hidden});
   for(const person of [companion,remoteAvatar,patient,staff,...locals.map(local=>local.model),...patrol.map(unit=>unit.mesh)]){
     if(person.visible&&Math.hypot(person.position.x-p.x,person.position.z-p.z)<55)renderHuman(person,dt);
   }
@@ -2131,7 +2147,7 @@ function frame(time){
     }else eye.set(p.x,(active?1.65:1.7)+jumpHeight,p.z);
     focus.set(eye.x+Math.sin(orbit)*15,eye.y+(pitch-.42)*8,eye.z+Math.cos(orbit)*15);
   }else{
-    const reach=transfer?4.1:faceView?(active?7:2.7):safari.inside(p)?3.4:view===1?14:active?9.5:6.5;
+    const reach=transfer?4.1:faceView?(active?7:2.7):(safari.inside(p)||tower.inside(p))?3.4:view===1?14:active?9.5:6.5;
     if(faceView){
       const heading=(active?.heading??facing)+.12;
       delta.set(Math.sin(heading),.12,Math.cos(heading)).normalize();
@@ -2153,11 +2169,14 @@ function frame(time){
     }
     $('open-jobs').hidden=Boolean(race);
     const nearby=!active&&nearestCar();
+    const towerDoor=!active&&tower.doorNear(position());
     const door=!active&&safari.doorNear(position());
+    const lift=!active&&!tower.riding()&&tower.onDeck(position());
+    const callLift=!active&&tower.canCall(position());
     $('mode').textContent=transfer?(transferPose?.label||'Driver door'):active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
     $('speed').textContent=active?Math.round(Math.abs(active.speed)*(active.boat?1.94384:3.6))+(active.boat?' kn':' km/h'):'';
-    $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door);
-    $('action').textContent=race?'Race again · R':door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
+    $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door&&!towerDoor);
+    $('action').textContent=race?'Race again · R':towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
     $('boost').textContent=active?'Brake':'Sprint';
     $('jump').hidden=Boolean(active);
     $('condition').hidden=!active||Boolean(race);
@@ -2171,8 +2190,8 @@ function frame(time){
     $('team-tools').hidden=paused||Boolean(active);
     $('hold-partner').textContent=following?'Hold · Y':'Follow · Y';
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
-    $('venue').hidden=paused||!(venue||atGate||race||jobPrompt||activity||sighting);
-    $('venue').textContent=jobPrompt?stages[job.phase].action+' · F':sighting?'Observe '+sighting.spec.name+' · F':activity?'Activities · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
+    $('venue').hidden=paused||!(venue||atGate||race||jobPrompt||activity||sighting||lift||callLift);
+    $('venue').textContent=jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?'Activities · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     const local=nearbyLocal();
     $('talk').hidden=paused||(!local&&!partnerNearby())||Boolean(active);

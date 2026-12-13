@@ -72,6 +72,10 @@ These are development goals. Performance depends on hardware and has yet to be b
 
 The current WebGL build has six resolution presets. Settings and game saves are stored per browser origin. Existing saves can still be opened using the original address.
 
+## Harborline Tower milestone
+
+Follow Harborline Tower on the map. Press E at the glass entrance. Walk onto the lift at the rear right of the lobby and press F to ride between the lobby, office and roof. When the lift is on another floor, stand just outside the shaft and press F to call it. Start Downtown Office Delivery in Jobs to collect a parcel downstairs and deliver it upstairs for 40 credits.
+
 ## Development checklist
 
 Complete denotes a playable baseline for the named subsystem. Partial denotes an implemented subset of the full design brief.
