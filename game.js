@@ -81,7 +81,8 @@ const venues = [
   { name:'Ari’s Apartment',district:'West of downtown',owner:0,x:-20,z:-20,doorX:-20,doorZ:-8,kind:'home',color:0x674f73 },
   { name:'Maya’s Loft',district:'East Avenue',owner:1,x:60,z:20,doorX:60,doorZ:8,kind:'home',color:0x97654f },
   { name:'Kai’s Townhouse',district:'West End',owner:2,x:-60,z:-20,doorX:-60,doorZ:-8,kind:'home',color:0x575686 },
-  { name:'Harbor Metro',x:100,z:-100,doorX:100,doorZ:-88,kind:'metro',color:0x1a8391 }
+  { name:'Harbor Metro',x:100,z:-100,doorX:100,doorZ:-88,kind:'metro',color:0x1a8391 },
+  { name:'Metro General Hospital',x:60,z:60,doorX:60,doorZ:48,kind:'hospital',color:0x71949f }
 ];
 function sign(text,x,y,z,rotation,width=13) {
   const canvas=document.createElement('canvas');
@@ -106,7 +107,7 @@ function landmark(venue) {
   const {x,z,doorZ,kind,color,name}=venue;
   const side=Math.sign(doorZ-z);
   const front=z+side*8.1;
-  const h=kind==='home'?20:kind==='bank'?13:kind==='metro'?5:7;
+  const h=kind==='home'?20:kind==='bank'?13:kind==='metro'?5:kind==='hospital'?16:7;
   solid(x,h/2,z,18,h,16,color);
   box(scene,x,h+.35,z,19,.7,17,0x263548);
   box(scene,x,1.7,front,4.2,3.4,.2,0x193049);
@@ -117,6 +118,10 @@ function landmark(venue) {
   }
   for(let y=7;y<h-1;y+=3) box(scene,x,y,front,14,.78,.16,0x6e9fb5);
   sign(name,x,4.55,front+side*.18,side>0?0:Math.PI,14);
+  if(kind==='hospital'){
+    box(scene,x,7.1,front,.65,2.3,.21,0xb63d52,0x64292f);
+    box(scene,x,7.1,front,2.3,.65,.22,0xb63d52,0x64292f);
+  }
   box(scene,x,.2,doorZ,4,.08,2,0x54a69c);
 }
 const treeTop = new T.IcosahedronGeometry(2,1);
@@ -287,6 +292,14 @@ for(const [index,venue] of venues.entries()){
     box(scene,x-5,.72,z+4.25,4,.15,1.25,0xe2e1db);
     solid(x+5,.55,z+4,5.3,1.1,1.6,0x9c6b54);
     box(scene,x+5,1.35,z+4,.2,.78,2,0x26374c);
+  } else if(venue.kind==='hospital'){
+    solid(x,.48,z+3.5,7,.96,1.25,0x3f7590);
+    sign('Reception',x,2.45,z+7.9,Math.PI,7);
+    for(const dx of [-5,5]){
+      solid(x+dx,.31,z-1,2.4,.62,3.1,0x6b96aa);
+      box(scene,x+dx,.65,z-1.8,1.85,.18,.9,0xe2edf0);
+      box(scene,x+dx,.61,z-.4,2.25,.14,1.85,0xb6d7da);
+    }
   } else {
     solid(x, .55,z+3.6,12,1.1,2,venue.kind==='bank'?0x826e54:0x7c6688);
     for(const offset of [-4,0,4]){
@@ -384,8 +397,9 @@ function availableVenue(){
 }
 function useVenue(){
   if(paused)return;
+  if(jobAction()){performJobAction();return;}
   if(race){leaveRace();return;}
-  if(!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4){enterRace();return;}
+  if(!job&&!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4){enterRace();return;}
   const venue=availableVenue();
   if(!venue)return;
   if(indoors){
@@ -397,6 +411,7 @@ function useVenue(){
     player.position.set(destination.doorX,.52,destination.doorZ);
   }else{
     indoors=venue;
+    onJobVenue(venue);
     player.position.set(venue.room.x,.52,venue.room.z-4);
     orbit=0;
   }
@@ -418,7 +433,17 @@ function makeCar(x,z,color,heading,visualOnly=false) {
   if(visualOnly){mesh.visible=false;return {mesh};}
   const physics=body(x,1.12,z,new C.Box(new C.Vec3(1.03,.63,1.86)),920);
   physics.linearDamping=.05;
-  return {mesh,physics,heading,speed:0};
+  const car={mesh,physics,heading,speed:0,condition:100,impact:0,steer:0,bounce:0};
+  physics.addEventListener('collide',({contact,body:other})=>{
+    if(car!==active||race||Math.abs(contact.ni.y)>.48||other===player)return;
+    const force=Math.abs(contact.getImpactVelocityAlongNormal());
+    if(force<5.5||car.impact>.28)return;
+    car.condition=Math.max(15,car.condition-Math.round(force*.8));
+    car.impact=.42;
+    car.bounce=Math.min(.19,force*.009);
+    car.speed*=.55;
+  });
+  return car;
 }
 const cars=[
   makeCar(2.8,8,0xe54765,0),
@@ -427,6 +452,14 @@ const cars=[
   makeCar(-55,-2.8,0x8ef5c6,-Math.PI/2),
   makeCar(83,46,0x9d83ef,0)
 ];
+const ambulance=makeCar(42.8,11,0xeceef1,0);
+box(ambulance.mesh,0,.9,-.22,1.91,.75,2.35,0xeceef1);
+box(ambulance.mesh,0,1.36,.48,1.7,.14,.25,0xe34956,0x76262d);
+for(const side of [-1,1]){
+  box(ambulance.mesh,side*.967,.99,-.36,.05,.15,.56,0xc24858);
+  box(ambulance.mesh,side*.967,.99,-.36,.055,.46,.15,0xc24858);
+}
+cars.push(ambulance);
 const circuitGate={name:'Circuit Gate',x:0,z:33};
 const trackZ=235, trackX=57, trackDepth=31, raceLaps=2, raceGates=8;
 const raceCar=makeCar(trackX,trackZ-5,0x59d7ab,0);
@@ -548,6 +581,7 @@ try{mission=Math.min(tasks.length,Math.max(0,Number.parseInt(localStorage.getIte
 let active=null,paused=true,started=false,orbit=0,pitch=.42,facing=0,hour=8,steps=0;
 let view=0,waypoint=null;
 const cameraViews=['Chase','Wide','Face','First person'];
+let jumpQueued=false;
 const keys=new Set();
 const pointerKeys=new Map();
 const nowDown=(...codes)=>codes.some(code=>keys.has(code)||[...pointerKeys.values()].includes(code));
@@ -594,6 +628,8 @@ function reset(){
     car.physics.velocity.setZero();
     car.speed=0;
     car.heading=0;
+    car.condition=100;
+    car.impact=0;
     active=null;
     world.addBody(player);
   }
@@ -605,6 +641,7 @@ function setPaused(value){
   paused=value;
   keys.clear();
   pointerKeys.clear();
+  jumpQueued=false;
   $('overlay').hidden=!value;
   $('pause').hidden=value;
   $('touch').hidden=value;
@@ -616,6 +653,7 @@ function setPaused(value){
 }
 $('start').onclick=()=>{started=true;setPaused(false)};
 $('pause').onclick=()=>setPaused(true);
+$('jump').onclick=()=>{if(!paused&&!active)jumpQueued=true;};
 $('action').onclick=()=>{if(race?.finish)startRace();else interact();};
 function cycleView(){
   view=(view+1)%cameraViews.length;
@@ -631,11 +669,12 @@ $('open-map').onclick=()=>{
   mapDialog.showModal();
 };
 window.addEventListener('keydown',event=>{
-  if(mapDialog.open||$('room').open)return;
+  if(mapDialog.open||$('room').open||jobMenu.open||puzzle.open)return;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code)&&!paused)event.preventDefault();
   keys.add(event.code);
   if(event.repeat)return;
   if(event.code==='Escape'&&started)setPaused(!paused);
+  if(event.code==='Space'&&!paused&&!active)jumpQueued=true;
   if(event.code==='KeyE')interact();
   if(event.code==='KeyF')useVenue();
   if(event.code==='KeyG')talk();
@@ -710,26 +749,33 @@ function updateMissions(){
 function move(dt){
   const forward=Number(nowDown('KeyW','ArrowUp'))-Number(nowDown('KeyS','ArrowDown'));
   const right=Number(nowDown('KeyD','ArrowRight'))-Number(nowDown('KeyA','ArrowLeft'));
-  const boost=nowDown('ShiftLeft','ShiftRight','Space');
+  const boost=nowDown('ShiftLeft','ShiftRight')||(Boolean(active)&&nowDown('Space'));
   if(active){
     const car=active;
     const onGrass=race&&Math.hypot(car.physics.position.x/trackX,(car.physics.position.z-trackZ)/trackDepth)<.73;
-    car.speed=T.MathUtils.clamp(car.speed+forward*dt*14,-8,onGrass?9:27);
+    const maxSpeed=onGrass?9:17+10*car.condition/100;
+    car.speed=T.MathUtils.clamp(car.speed+forward*dt*14,-8,maxSpeed);
     car.speed*=Math.exp(-dt*(boost?8:forward ? .32 : 1.45));
-    const turn=right*dt*1.85*T.MathUtils.clamp(car.speed/4,-1,1);
+    car.steer=T.MathUtils.lerp(car.steer,right,1-Math.exp(-dt*15));
+    const turn=car.steer*dt*1.85*T.MathUtils.clamp(car.speed/4,-1,1)*(1-.27*Math.abs(car.speed)/27);
     car.heading-=turn;
     orbit-=turn;
     car.physics.quaternion.setFromEuler(0,car.heading,0);
     car.physics.aabbNeedsUpdate=true;
-    const traction=1-Math.exp(-dt*(boost?14:8));
+    const traction=1-Math.exp(-dt*(boost?14:onGrass?4:8));
     car.physics.velocity.x=T.MathUtils.lerp(car.physics.velocity.x,Math.sin(car.heading)*car.speed,traction);
     car.physics.velocity.z=T.MathUtils.lerp(car.physics.velocity.z,Math.cos(car.heading)*car.speed,traction);
   }else{
     const x=Math.sin(orbit)*forward-Math.cos(orbit)*right;
     const z=Math.cos(orbit)*forward+Math.sin(orbit)*right;
     const rate=(boost?10:5.7)/Math.max(1,Math.hypot(x,z));
-    player.velocity.x=x*rate;
-    player.velocity.z=z*rate;
+    const grounded=(player.position.y<.54&&Math.abs(player.velocity.y)<1)||
+      world.contacts.some(({bi,bj,ni})=>(bi===player&&ni.y<-.63)||(bj===player&&ni.y>.63));
+    if(jumpQueued&&grounded)player.velocity.y=6.9;
+    jumpQueued=false;
+    const response=1-Math.exp(-dt*(grounded?25:6));
+    player.velocity.x=T.MathUtils.lerp(player.velocity.x,x*rate,response);
+    player.velocity.z=T.MathUtils.lerp(player.velocity.z,z*rate,response);
     if(forward||right){
       facing=Math.atan2(x,z);
       steps+=dt*(boost?18:12);
@@ -776,7 +822,7 @@ function drawMap(){
     minimap.fillRect(mx(block.x-11),mz(block.z-11),22*scale,22*scale);
   }
   for(const venue of venues){minimap.fillStyle=venue.kind==='metro'?'#73e0d3':'#c2aaf0';minimap.fillRect(mx(venue.x)-2,mz(venue.z)-2,4,4);}
-  const task=objective();
+  const task=jobTarget()||objective();
   if(waypoint){
     const x=T.MathUtils.clamp(mx(waypoint.x),6,164),z=T.MathUtils.clamp(mz(waypoint.z),6,164);
     minimap.fillStyle='#78ffdc';
@@ -844,7 +890,7 @@ function drawOverview(){
     overview.arc(toMap(x),toMap(z),r,0,Math.PI*2);
     overview.fill();
   };
-  const target=objective();
+  const target=jobTarget()||objective();
   if(target)dot(target.x,target.z,7,'#ffd475');
   if(!indoors){const p=race?circuitGate:position();dot(p.x,p.z,5,'#fff');}
   locations.forEach((location,index)=>{
@@ -860,6 +906,149 @@ function drawOverview(){
   overview.textBaseline='top';
   overview.font='bold 12px system-ui';
   overview.fillText('N ↑',11,8);
+}
+const jobMenu=$('jobs'), puzzle=$('puzzle');
+const bank=venues.find(venue=>venue.kind==='bank');
+const hospital=venues.find(venue=>venue.kind==='hospital');
+const pickup={x:36,z:7};
+const parking={x:60,z:42};
+const hideout={x:-20,z:8};
+const consoleStation={x:bank.room.x-5,z:bank.room.z+.4,room:bank};
+const parcelStation={x:bank.room.x+5,z:bank.room.z+.4,room:bank};
+const reception={x:hospital.room.x,z:hospital.room.z+1,room:hospital};
+const parcel=box(scene,parcelStation.x,.38,parcelStation.z,.76,.7,.58,0xdfad58,0x3d2910);
+const consolePad=box(scene,consoleStation.x,.47,consoleStation.z,.88,.94,.7,0x466c83,0x174848);
+box(scene,consoleStation.x,.97,consoleStation.z,.82,.07,.48,0x87dbcb,0x428271);
+const patient=avatar.clone(true);
+dress(patient,1);
+patient.position.set(pickup.x,.5,pickup.z);
+patient.rotation.y=Math.PI*.4;
+patient.children[3].rotation.x=-.5;
+patient.children[4].rotation.x=-.5;
+scene.add(patient);
+const staff=avatar.clone(true);
+dress(staff,2);
+staff.children[0].material=material(0xe4f1ed);
+staff.position.set(hospital.room.x,.5,hospital.room.z+4.55);
+staff.rotation.y=Math.PI;
+scene.add(staff);
+let job=null, jobResult='', jobNotice=0, pattern=[], matched=0;
+const symbols=['Circle','Square','Triangle','Star'];
+const stages={
+  bank:{target:{x:bank.doorX,z:bank.doorZ},detail:'Go to Meridian Bank and enter through the front door.'},
+  console:{target:consoleStation,detail:'Use the symbol console inside the bank.',action:'Use symbol console'},
+  loot:{target:parcelStation,detail:'Take the gold case from the vault area.',action:'Take gold case'},
+  escape:{target:hideout,detail:'Leave the bank and hand off the case outside Lumen Jewellery.',action:'Hand off case'},
+  patient:{target:pickup,detail:'Speak to the injured pedestrian beside the ambulance.',action:'Assist patient'},
+  board:{target:{x:42.8,z:11},detail:'Get in the ambulance to start the hospital run.'},
+  drive:{target:parking,detail:'Drive the ambulance to the hospital bay and stop.'},
+  hospital:{target:{x:hospital.doorX,z:hospital.doorZ},detail:'Exit the ambulance and go through the hospital entrance.'},
+  handoff:{target:reception,detail:'Speak to the receptionist to hand over the patient.',action:'Hand over patient'}
+};
+const jobNames={vault:'The Meridian Job',medical:'Emergency Run'};
+function jobTarget(){
+  const target=stages[job?.phase]?.target;
+  if(job?.phase==='board'&&!active)return ambulance.physics.position;
+  if(target?.room&&indoors!==target.room)return {x:target.room.doorX,z:target.room.doorZ};
+  return target;
+}
+function startJob(kind){
+  if(race)return;
+  job={kind,phase:kind==='vault'?'bank':'patient',time:0};
+  jobResult='';
+  onJobVenue(indoors);
+  jobMenu.close();
+}
+function onJobVenue(venue){
+  if(!job)return;
+  if(job.phase==='bank'&&venue===bank)job.phase='console';
+  if(job.phase==='hospital'&&venue===hospital)job.phase='handoff';
+}
+function endJob(message,completed=false){
+  if(completed&&job){
+    try{
+      const key='metroverse-job-'+job.kind;
+      localStorage.setItem(key,String((Number(localStorage.getItem(key))||0)+1));
+    }catch{}
+  }
+  job=null;
+  jobResult=message;
+  jobNotice=8;
+}
+$('open-jobs').onclick=()=>{
+  if(race)return;
+  keys.clear();
+  pointerKeys.clear();
+  $('cancel-job').hidden=!job;
+  jobMenu.showModal();
+};
+$('start-vault').onclick=()=>startJob('vault');
+$('start-medical').onclick=()=>startJob('medical');
+$('cancel-job').onclick=()=>{endJob('City job ended.');jobMenu.close();};
+function jobAction(){
+  const stage=stages[job?.phase];
+  return !active&&stage?.action&&(stage.target.room||null)===indoors&&
+    distanceTo(stage.target.x,stage.target.z)<3;
+}
+function performJobAction(){
+  if(job.phase==='console'){
+    keys.clear();
+    pointerKeys.clear();
+    pattern=Array.from({length:4},()=>symbols[Math.floor(Math.random()*symbols.length)]);
+    matched=0;
+    $('pattern').textContent='Repeat: '+pattern.join(' → ');
+    $('puzzle-result').textContent='0 / 4 symbols';
+    puzzle.showModal();
+  }else if(job.phase==='loot'){
+    job.phase='escape';
+    job.time=52;
+  }else if(job.phase==='escape'){
+    endJob('The Meridian Job complete. Case delivered.',true);
+  }else if(job.phase==='patient'){
+    job.phase='board';
+  }else if(job.phase==='handoff'){
+    endJob('Emergency Run complete. Patient handed over.',true);
+  }
+}
+for(const symbol of symbols){
+  const button=document.createElement('button');
+  button.textContent=symbol;
+  button.onclick=()=>{
+    if(job?.phase!=='console')return;
+    if(symbol!==pattern[matched]){
+      matched=0;
+      $('puzzle-result').textContent='Start the symbol sequence again.';
+    }else if(++matched===pattern.length){
+      job.phase='loot';
+      puzzle.close();
+    }else $('puzzle-result').textContent=matched+' / 4 symbols';
+  };
+  $('symbols').append(button);
+}
+function updateJob(dt){
+  if(jobNotice>0)jobNotice=Math.max(0,jobNotice-dt);
+  if(!job)return;
+  if(job.phase==='board'&&active===ambulance){
+    job.phase='drive';
+    job.time=96;
+  }else if(job.phase==='drive'&&active===ambulance&&distanceTo(parking.x,parking.z)<6&&Math.abs(active.speed)<3){
+    job.phase='hospital';
+  }
+  if(job.time>0){
+    job.time=Math.max(0,job.time-dt);
+    if(!job.time)endJob('Time expired. Open Jobs to try again.');
+  }
+}
+function showJobHud(){
+  const target=jobTarget();
+  const stage=stages[job.phase];
+  $('progress').textContent='CITY JOB';
+  $('objective').textContent=jobNames[job.kind];
+  $('detail').textContent=stage.detail;
+  $('distance').textContent=indoors&&stage.target.room!==indoors?'Exit to street':Math.round(distanceTo(target.x,target.z))+' m';
+  $('route-status').textContent=job.time?Math.ceil(job.time)+' s left':'';
+  marker.visible=!indoors||stage.target.room===indoors;
+  marker.position.set(target.x,0,target.z);
 }
 let renderer;
 try{
@@ -879,16 +1068,19 @@ let nextHud=0;
 function frame(time){
   const dt=Math.min(.05,(time-last)/1000);
   last=time;
-  if(!paused&&!mapDialog.open){
-    if(checkpoint&&!race){
+  if(!paused&&!mapDialog.open&&!jobMenu.open&&!puzzle.open){
+    if(checkpoint&&!race&&!job){
       remaining=Math.max(0,remaining-dt);
       if(!remaining){checkpoint=0;retry=true;}
     }
     if(!race||race.time>=0)move(dt);
-    if(race)updateRace(dt);
+    if(race)updateRace(dt);else updateJob(dt);
     hour=(hour+dt/14)%24;
   }
   updateLocals(paused||mapDialog.open?0:dt);
+  patient.visible=job?.phase==='patient'||job?.phase==='board';
+  parcel.visible=job?.phase==='loot';
+  consolePad.material.emissiveIntensity=job?.phase==='console'?2:.5;
   const p=position();
   const daylight=T.MathUtils.smoothstep(Math.sin((hour-6)*Math.PI/12),-.25,.27);
   scene.background=sky.copy(nightSky).lerp(daySky,daylight);
@@ -901,14 +1093,21 @@ function frame(time){
   avatar.rotation.y=facing;
   for(const car of [...cars,raceCar]){
     car.mesh.visible=car!==active||view!==3;
-    car.mesh.position.set(car.physics.position.x,0,car.physics.position.z);
+    car.impact=Math.max(0,car.impact-dt);
+    car.bounce*=Math.exp(-dt*8);
+    car.mesh.position.set(car.physics.position.x,car.bounce,car.physics.position.z);
+    car.mesh.rotation.order='YXZ';
     car.mesh.rotation.y=car.heading;
+    car.mesh.rotation.z=car===active?car.steer*Math.abs(car.speed)*.004:0;
+    car.mesh.rotation.x=car.bounce*.5;
   }
+  $('impact').style.opacity=active?String(active.impact*.9):'0';
+  const jumpHeight=active?0:Math.max(0,p.y-.5);
   const faceView=view===2;
   const firstPerson=view===3;
-  focus.set(p.x,active?1.3:faceView?1.55:1.36,p.z);
+  focus.set(p.x,(active?1.3:faceView?1.55:1.36)+jumpHeight,p.z);
   if(firstPerson){
-    eye.set(p.x,active?1.65:1.7,p.z);
+    eye.set(p.x,active?1.65:1.7+jumpHeight,p.z);
     focus.set(p.x+Math.sin(orbit)*15,eye.y+(pitch-.42)*8,p.z+Math.cos(orbit)*15);
   }else{
     const reach=faceView?(active?7:2.7):view===1?14:active?9.5:6.5;
@@ -926,18 +1125,26 @@ function frame(time){
   camera.lookAt(focus);
   if(time>=nextHud){
     nextHud=time+85;
-    if(race)showRaceHud();else updateMissions();
+    if(race)showRaceHud();else if(job)showJobHud();else {
+      updateMissions();
+      if(jobNotice)$('route-status').textContent=jobResult;
+    }
+    $('open-jobs').hidden=Boolean(race);
     const nearby=!active&&nearestCar();
     $('mode').textContent=race?'RACING':active?'DRIVING':'ON FOOT';
     $('speed').textContent=active?Math.round(Math.abs(active.speed)*3.6)+' km/h':'';
     $('action').hidden=paused||(race?!race.finish:!active&&!nearby);
     $('action').textContent=race?'Race again · R':active?'Exit car · E':'Enter car · E';
     $('boost').textContent=active?'Brake':'Sprint';
+    $('jump').hidden=Boolean(active);
+    $('condition').hidden=!active||Boolean(race);
+    $('condition').textContent=active?'Condition '+active.condition+'%':'';
     $('clock').textContent=String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0');
     const venue=availableVenue();
-    const atGate=!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4;
-    $('venue').hidden=paused||!(venue||atGate||race);
-    $('venue').textContent=race?'Return to city · F':atGate?'Enter circuit · F':venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
+    const atGate=!job&&!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4;
+    const jobPrompt=jobAction();
+    $('venue').hidden=paused||!(venue||atGate||race||jobPrompt);
+    $('venue').textContent=jobPrompt?stages[job.phase].action+' · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     const local=nearbyLocal();
     $('talk').hidden=paused||!local;
