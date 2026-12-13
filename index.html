@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Explore a modern city on foot or by car in METROVERSE by HASHORATECH Gaming.">
+<title>METROVERSE | HASHORATECH Gaming</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head>
+<body>
+<canvas id="world" aria-label="3D city"></canvas>
+<header><span class="brand">METRO<span>VERSE</span></span><small>HASHORATECH GAMING</small></header>
+<aside id="mission"><small id="progress">MISSION 01 / 03</small><strong id="objective">First dispatch</strong><span id="detail">Head to the pickup beacon.</span><span id="distance"></span></aside>
+<section id="radar" aria-label="Minimap"><div><b>N</b><span id="clock">08:00</span></div><canvas id="map" width="170" height="170"></canvas></section>
+<div id="status"><span id="mode">ON FOOT</span><b id="speed"></b></div>
+<button id="action" hidden>Enter car</button>
+<button id="pause" aria-label="Pause game" hidden>Ⅱ</button>
+<div id="touch" hidden><div class="pad"><button data-key="KeyW" aria-label="Forward">▲</button><div><button data-key="KeyA" aria-label="Left">◀</button><button data-key="KeyS" aria-label="Back">▼</button><button data-key="KeyD" aria-label="Right">▶</button></div></div><button id="boost" data-key="ShiftLeft">Sprint</button></div>
+<div id="overlay"><div class="card">
+<p class="studio">HASHORATECH GAMING</p><h1>METRO<span>VERSE</span></h1>
+<p id="intro">Explore the city on foot or get behind the wheel. Follow the amber beacons to complete three dispatches.</p>
+<button id="start" disabled>Loading city…</button>
+<p class="keys"><kbd>WASD</kbd> Move / drive <kbd>E</kbd> Enter / exit <kbd>Shift</kbd> Sprint / brake<br>Drag to look · <kbd>Esc</kbd> Pause · <kbd>R</kbd> Reset position<br>Touch devices use on-screen controls.</p>
+</div></div>
+<script>setTimeout(()=>{if(document.querySelector('#start').disabled){document.querySelector('#intro').textContent='The city could not load. Reload the page and check that WebGL 2 is enabled.';}},12000)</script>
+<script type="module" src="/game.js"></script></body></html>
