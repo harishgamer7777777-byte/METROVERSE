@@ -86,6 +86,10 @@ Sable waters now reach west to Whale Passage and Pelagic Shoals, with surfacing 
 
 A new fictional wanted incident starts with a nine-second response countdown. Existing active pursuits continue when a player causes another incident.
 
+## Traffic signals
+
+Signal phases alternate by direction and include a pedestrian window. Ten AI cars use the central and outer loops, slow at amber or red signals, and yield to nearby vehicles and the player. A pedestrian crosses at the Circuit Gate junction during its walk phase.
+
 ## Development checklist
 
 Complete denotes a playable baseline for the named subsystem. Partial denotes an implemented subset of the full design brief.

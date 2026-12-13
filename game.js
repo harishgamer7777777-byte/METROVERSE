@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { phaseAt, signalAhead, buildSignals } from './traffic-signals.js';
 import { buildHome, housePin, bay } from './home.js';
 import { buildTower, towerLocation, towerStops } from './tower.js';
 import { dressStreets, asphaltSurface } from './streetscape.js';
@@ -74,6 +75,7 @@ const layout = [];
 const stripes = [];
 const lamps=[];
 const roads = [-120,-80,-40,0,40,80,120];
+const paintSignals=buildSignals(scene,box,roads);
 const asphalt=asphaltSurface(),roadPlane=new T.PlaneGeometry(13,300);
 for (const n of roads) {
   for(const [x,z,yaw] of [[n,0,0],[0,n,Math.PI/2]]){
@@ -557,22 +559,35 @@ const cars=[
   makeCar(-55,-2.8,0x8ef5c6,-Math.PI/2),
   makeCar(83,46,0x9d83ef,0)
 ];
-const traffic=Array.from({length:6},(_,index)=>{
-  const model=makeCar(0,0,[0x5a8ebd,0xefce8b,0x70ad9b,0xb88eab,0xe5e7de,0xb8694e][index],0,true).mesh;
+let streetTime=0;
+const traffic=Array.from({length:10},(_,index)=>{
+  const paint=[0x5a8ebd,0xefce8b,0x70ad9b,0xb88eab,0xe5e7de,0xb8694e];
+  const model=makeCar(0,0,paint[index%paint.length],0,true).mesh;
   const physics=body(145,.63,145,new C.Box(new C.Vec3(1,.63,1.8)));
-  const r=index%2===0?117.2:122.8;
+  const r=(index<6?120:40)+(index%2===0?-2.8:2.8);
   const route=[[-r,-r],[r,-r],[r,r],[-r,r]];
   if(index%2)route.reverse();
-  return {model,physics,route,leg:Math.floor(index/2),distance:22+index*29,heading:0};
+  return {model,physics,route,leg:Math.floor(index/2)%4,distance:12+(index*23)%(r*2-24),heading:0,speed:0};
 });
 function updateTraffic(dt){
+  streetTime+=dt;
+  paintSignals(streetTime);
   const p=position();
   for(const car of traffic){
     const from=car.route[car.leg],to=car.route[(car.leg+1)%4];
     const dx=to[0]-from[0],dz=to[1]-from[1],length=Math.hypot(dx,dz);
-    const next=car.distance+dt*9;
+    const signal=signalAhead(from,to,car.distance,roads,streetTime);
+    const onlyAhead=car.distance+6.2;
+    const px=from[0]+dx*Math.min(1,onlyAhead/length),pz=from[1]+dz*Math.min(1,onlyAhead/length);
+    const occupied=(!indoors&&Math.hypot(p.x-px,p.z-pz)<4.6)||
+      cars.some(other=>Math.hypot(other.physics.position.x-px,other.physics.position.z-pz)<3.6)||
+      traffic.some(other=>other!==car&&other.model.visible&&Math.hypot(other.physics.position.x-px,other.physics.position.z-pz)<3.2);
+    const stop=signal&&signal.phase!=='green'?Math.max(0,signal.offset-8.1):Infinity;
+    const desired=occupied?0:Math.min(9,Math.sqrt(11*stop));
+    car.speed=T.MathUtils.lerp(car.speed,desired,1-Math.exp(-dt*(desired<car.speed?7:2.3)));
+    if(car.speed<.045)car.speed=0;
+    const next=car.distance+Math.min(car.speed*dt,stop);
     const x=from[0]+dx*Math.min(1,next/length),z=from[1]+dz*Math.min(1,next/length);
-    if((!indoors&&Math.hypot(p.x-x,p.z-z)<5)||cars.some(other=>Math.hypot(other.physics.position.x-x,other.physics.position.z-z)<4))continue;
     car.distance=next;
     car.heading=Math.atan2(dx,dz);
     car.physics.position.set(x,.63,z);
@@ -581,7 +596,7 @@ function updateTraffic(dt){
     car.model.visible=true;
     car.model.position.set(x,0,z);
     car.model.rotation.y=car.heading;
-    animateRoadCar(car.model,9,0,dt);
+    animateRoadCar(car.model,car.speed,0,dt);
     if(car.distance>=length){car.distance-=length;car.leg=(car.leg+1)%4;}
   }
   world.broadphase.dirty=true;
@@ -2069,6 +2084,10 @@ function updateCruisers(dt){
   }
   if(count)world.broadphase.dirty=true;
 }
+const crossingWalker=avatar.clone(true);
+dress(crossingWalker,1);
+crossingWalker.children.at(-1).visible=false;
+scene.add(crossingWalker);
 let renderer;
 try{
   renderer=new T.WebGLRenderer({canvas:$('world'),antialias:devicePixelRatio<1.6,powerPreference:'high-performance'});
@@ -2112,6 +2131,18 @@ function frame(time){
   updateLocals(playing?dt:0);
   updateTeam(playing?dt:0);
   if(!playing)home.tick(0,position());
+  const walkPhase=phaseAt(0,40,streetTime);
+  crossingWalker.visible=!indoors&&!race&&distanceTo(0,40)<70;
+  if(crossingWalker.visible){
+    const progress=T.MathUtils.clamp((walkPhase.clock-10.4)/4.2,0,1);
+    const direction=Math.floor((streetTime+2.1)/26)%2?-1:1;
+    crossingWalker.position.set(direction*(-7+14*progress),.49,47);
+    crossingWalker.rotation.y=direction*Math.PI/2;
+    for(const [i,leg] of crossingWalker.children.slice(3,5).entries()){
+      leg.rotation.x=walkPhase.pedestrian?Math.sin(streetTime*12+i*Math.PI)*.5:0;
+    }
+    renderHuman(crossingWalker,dt);
+  }
   renderCoast(sea,time/1000,position());
   safari.tick(playing?dt:0,position());
   for(const boat of sea.boats){
