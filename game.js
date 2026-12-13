@@ -1673,7 +1673,7 @@ function drawOverview(){
   overview.fillStyle='#324f36';
   overview.fillRect(mapX(forest.west),mapZ(forest.north),mapX(forest.east)-mapX(forest.west),(forest.south-forest.north)*.61);
   overview.fillStyle='#8a8067';
-  overview.fillRect(mapX(forest.west),mapZ(-85),(forest.east-forest.west)*.315,12.5*.61);
+  overview.fillRect(mapX(forest.west),mapZ(-85),mapX(forest.east)-mapX(forest.west),12.5*.61);
   overview.fillStyle='#275b70';
   overview.fillRect(mapX(coast.west),mapZ(coast.north),mapX(coast.edge)-mapX(coast.west),86*.61);
   overview.fillStyle='#a38d68';
