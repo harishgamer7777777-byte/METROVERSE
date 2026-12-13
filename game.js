@@ -82,7 +82,8 @@ const venues = [
   { name:'Maya’s Loft',district:'East Avenue',owner:1,x:60,z:20,doorX:60,doorZ:8,kind:'home',color:0x97654f },
   { name:'Kai’s Townhouse',district:'West End',owner:2,x:-60,z:-20,doorX:-60,doorZ:-8,kind:'home',color:0x575686 },
   { name:'Harbor Metro',x:100,z:-100,doorX:100,doorZ:-88,kind:'metro',color:0x1a8391 },
-  { name:'Metro General Hospital',x:60,z:60,doorX:60,doorZ:48,kind:'hospital',color:0x71949f }
+  { name:'Metro General Hospital',x:60,z:60,doorX:60,doorZ:48,kind:'hospital',color:0x71949f },
+  { name:'Metro Police Station',x:-20,z:60,doorX:-20,doorZ:48,kind:'police',color:0x4b6695 }
 ];
 function sign(text,x,y,z,rotation,width=13) {
   const canvas=document.createElement('canvas');
@@ -107,7 +108,7 @@ function landmark(venue) {
   const {x,z,doorZ,kind,color,name}=venue;
   const side=Math.sign(doorZ-z);
   const front=z+side*8.1;
-  const h=kind==='home'?20:kind==='bank'?13:kind==='metro'?5:kind==='hospital'?16:7;
+  const h=kind==='home'?20:kind==='bank'?13:kind==='metro'?5:kind==='hospital'?16:kind==='police'?12:7;
   solid(x,h/2,z,18,h,16,color);
   box(scene,x,h+.35,z,19,.7,17,0x263548);
   box(scene,x,1.7,front,4.2,3.4,.2,0x193049);
@@ -118,6 +119,7 @@ function landmark(venue) {
   }
   for(let y=7;y<h-1;y+=3) box(scene,x,y,front,14,.78,.16,0x6e9fb5);
   sign(name,x,4.55,front+side*.18,side>0?0:Math.PI,14);
+  if(kind==='police')box(scene,x,6.1,front,.95,.62,.21,0x87b4ff,0x335ca3);
   if(kind==='hospital'){
     box(scene,x,7.1,front,.65,2.3,.21,0xb63d52,0x64292f);
     box(scene,x,7.1,front,2.3,.65,.22,0xb63d52,0x64292f);
@@ -292,6 +294,13 @@ for(const [index,venue] of venues.entries()){
     box(scene,x-5,.72,z+4.25,4,.15,1.25,0xe2e1db);
     solid(x+5,.55,z+4,5.3,1.1,1.6,0x9c6b54);
     box(scene,x+5,1.35,z+4,.2,.78,2,0x26374c);
+  } else if(venue.kind==='police'){
+    solid(x,.48,z+3.6,8,.96,1.4,0x526e8d);
+    sign('Metro Police Desk',x,2.5,z+8.17,Math.PI,9);
+    for(const dx of [-6,6]){
+      solid(x+dx,.32,z-1,2.1,.64,3.2,0x576e84);
+      box(scene,x+dx,.84,z-1.9,2.1,.45,.42,0x576e84);
+    }
   } else if(venue.kind==='hospital'){
     solid(x,.48,z+3.5,7,.96,1.25,0x3f7590);
     sign('Reception',x,2.45,z+7.9,Math.PI,7);
@@ -320,6 +329,7 @@ const coop=setupCoop($,({x,z,heading,look,driving})=>{
 },()=>{remoteAvatar.visible=false;});
 let indoors=null;
 const locals=[];
+const policeStation=venues.find(venue=>venue.kind==='police');
 const localNames=['Nila','Ravi','Isha','Dev','Tara','Vik','Sam','Zoya','Meera','Noah','Priya','Leena'];
 const homeLines=[
   'Make yourself comfortable. Everyone’s in for the evening.',
@@ -340,7 +350,7 @@ function addLocal(x,z,index,home=null,radius=0,line){
   model.scale.setScalar(.87+(index%4)*.07);
   model.visible=false;
   scene.add(model);
-  locals.push({model,x,z,home,radius,phase:index*.9,name:localNames[index%localNames.length],line});
+  locals.push({model,x,z,home,radius,phase:index*.9,name:localNames[index%localNames.length],line,downUntil:0});
 }
 for(const [index,block] of layout.entries()){
   addLocal(block.x,block.z,index,null,11.65,streetLines[index%streetLines.length]);
@@ -353,13 +363,15 @@ for(const home of venues.filter(venue=>venue.kind==='home')){
     addLocal(home.room.x+dx,home.room.z+dz,home.owner*4+index,home,0,homeLines[index]);
   }
 }
+addLocal(policeStation.room.x-3,policeStation.room.z+1,0,policeStation,0,'This is Metro Police headquarters.');
+addLocal(policeStation.room.x+3,policeStation.room.z+1,4,policeStation,0,'You can find the station on your city map.');
 let localTime=0,lastTalk=0;
 function updateLocals(dt){
   localTime+=dt;
   const p=position();
   for(const local of locals){
     const {model,x,z,home,radius,phase}=local;
-    model.visible=!race&&home===indoors&&Math.abs(x-p.x)<52&&Math.abs(z-p.z)<52;
+    model.visible=local.downUntil<=localTime&&!race&&home===indoors&&Math.abs(x-p.x)<52&&Math.abs(z-p.z)<52;
     if(!model.visible)continue;
     let dx=0,dz=0;
     if(radius){
@@ -678,6 +690,8 @@ window.addEventListener('keydown',event=>{
   if(event.code==='KeyE')interact();
   if(event.code==='KeyF')useVenue();
   if(event.code==='KeyG')talk();
+  if(event.code==='KeyQ')cycleWeapon();
+  if(event.code==='KeyX')fireWeapon();
   if(event.code==='KeyC'&&!paused)cycleView();
   if(event.code==='KeyM'&&!paused)$('open-map').click();
   if(event.code==='KeyR'&&!paused)reset();
@@ -697,15 +711,19 @@ document.querySelectorAll('[data-key]').forEach(button=>{
 let drag=null;
 $('world').onpointerdown=event=>{
   if(paused||drag)return;
-  drag={id:event.pointerId,x:event.clientX,y:event.clientY};
+  drag={id:event.pointerId,x:event.clientX,y:event.clientY,moved:0};
   $('world').setPointerCapture(event.pointerId);
 };
 $('world').onpointermove=event=>{
   if(!drag||drag.id!==event.pointerId)return;
+  drag.moved+=Math.hypot(event.clientX-drag.x,event.clientY-drag.y);
   orbit-=(event.clientX-drag.x)*.006;
   pitch=T.MathUtils.clamp(pitch+(event.clientY-drag.y)*.005,.2,1.05);
   drag.x=event.clientX;
   drag.y=event.clientY;
+};
+$('world').onpointerup=event=>{
+  if(drag?.id===event.pointerId&&drag.moved<5&&event.pointerType==='mouse'&&event.button===0)fireWeapon();
 };
 $('world').onlostpointercapture=()=>{drag=null};
 
@@ -1050,6 +1068,186 @@ function showJobHud(){
   marker.visible=!indoors||stage.target.room===indoors;
   marker.position.set(target.x,0,target.z);
 }
+const arsenal=[
+  {name:'Unarmed'},
+  {name:'Pulse Blaster',range:36,damage:1,interval:.28,color:0xffdf83},
+  {name:'Scatter Blaster',range:23,damage:1,interval:.58,color:0xff8e78,spread:.045},
+  {name:'Arc Launcher',range:58,damage:2,interval:.78,color:0x8addff}
+];
+let equipped=0,wanted=0,heat=0,cooldown=0,tagPoints=0,combatNotice='',noticeClock=0;
+const weaponMesh=new T.Group();
+weaponMesh.position.set(.44,.59,.31);
+avatar.add(weaponMesh);
+const weaponBarrel=box(weaponMesh,0,0,.09,.17,.16,.48,0x4c7290);
+box(weaponMesh,0,-.11,-.02,.12,.21,.14,0x1d314c);
+box(weaponMesh,0,.027,.29,.19,.11,.07,0x9cf3e2,0x356857);
+weaponMesh.visible=false;
+const patrol=Array.from({length:3},(_,index)=>{
+  const mesh=avatar.clone(true);
+  dress(mesh,(index+1)%3);
+  mesh.children[0].material=material(0x334e9a);
+  mesh.children[2].material=material(0x183154);
+  mesh.visible=false;
+  scene.add(mesh);
+  return {mesh,hp:2,returnAt:0,tagAt:0,venue:null};
+});
+const shotRay=new T.Raycaster();
+const shotOrigin=new T.Vector3(),shotDirection=new T.Vector3(),shotEnd=new T.Vector3();
+const tracerMaterial=new T.LineBasicMaterial({color:0xffdf83,transparent:true});
+const tracers=Array.from({length:5},()=>{
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(6),3));
+  const line=new T.Line(geometry,tracerMaterial.clone());
+  line.frustumCulled=false;
+  line.visible=false;
+  scene.add(line);
+  return {line,life:0};
+});
+function sayCombat(message){
+  combatNotice=message;
+  noticeClock=2.8;
+}
+function raiseHeat(amount){
+  wanted=Math.min(3,wanted+amount);
+  heat=22+wanted*7;
+}
+function cycleWeapon(){
+  if(paused||active)return;
+  equipped=(equipped+1)%arsenal.length;
+  if(equipped){
+    facing=orbit;
+    weaponBarrel.material=material(arsenal[equipped].color);
+  }
+}
+$('equip').onclick=cycleWeapon;
+$('fire').onclick=()=>fireWeapon();
+function traceShot(weapon,shift,trace){
+  camera.getWorldDirection(shotDirection);
+  shotDirection.x+=Math.cos(orbit)*shift;
+  shotDirection.z-=Math.sin(orbit)*shift;
+  shotDirection.normalize();
+  shotOrigin.copy(camera.position);
+  shotRay.set(shotOrigin,shotDirection);
+  shotRay.far=weapon.range;
+  const wall=shotRay.intersectObjects(obstacles,false)[0];
+  let impact=wall?.distance??weapon.range;
+  let victim=null;
+  const possible=[
+    ...locals.filter(local=>local.model.visible).map(local=>({mesh:local.model,local})),
+    ...patrol.filter(unit=>unit.mesh.visible).map(unit=>({mesh:unit.mesh,unit}))
+  ];
+  for(const target of possible){
+    const hit=shotRay.intersectObject(target.mesh,true)[0];
+    if(hit&&hit.distance<impact){impact=hit.distance;victim=target;}
+  }
+  if(victim?.local){
+    victim.local.downUntil=localTime+26;
+    victim.local.model.visible=false;
+    raiseHeat(1);
+    sayCombat('Civilian down');
+  }else if(victim?.unit){
+    victim.unit.hp-=weapon.damage;
+    if(victim.unit.hp<=0){
+      victim.unit.returnAt=localTime+12;
+      victim.unit.mesh.visible=false;
+      raiseHeat(1);
+      sayCombat('Patrol officer down');
+    }
+  }else if(wall&&indoors===policeStation){
+    raiseHeat(1);
+  }
+  shotEnd.copy(shotOrigin).addScaledVector(shotDirection,impact);
+  const positions=trace.line.geometry.attributes.position;
+  const p=position();
+  positions.setXYZ(0,p.x+Math.cos(orbit)*.35,p.y+.95,p.z+Math.sin(orbit)*.35);
+  positions.setXYZ(1,shotEnd.x,shotEnd.y,shotEnd.z);
+  positions.needsUpdate=true;
+  trace.line.material.color.setHex(weapon.color);
+  trace.line.material.opacity=1;
+  trace.life=.15;
+  trace.line.visible=true;
+}
+function fireWeapon(){
+  if(paused||active||race||!equipped||cooldown||mapDialog.open||jobMenu.open||puzzle.open)return;
+  const weapon=arsenal[equipped];
+  cooldown=weapon.interval;
+  const offsets=weapon.spread?[-2,-1,0,1,2]:[0];
+  for(const [index,offset] of offsets.entries())traceShot(weapon,offset*(weapon.spread||0),tracers[index]);
+  if(!indoors&&distanceTo(policeStation.doorX,policeStation.doorZ)<11&&wanted<1)raiseHeat(1);
+}
+function clearPatrol(){
+  wanted=0;
+  heat=0;
+  tagPoints=0;
+  for(const unit of patrol){unit.mesh.visible=false;unit.returnAt=0;}
+}
+function placePatrol(unit,index,p){
+  unit.hp=2;
+  unit.venue=indoors;
+  unit.tagAt=localTime+1.6;
+  if(indoors){
+    unit.mesh.position.set(indoors.room.x+(index-1)*1.75,.5,indoors.room.z-6);
+  }else{
+    const road=roads.reduce((a,b)=>Math.abs(a-p.z)<Math.abs(b-p.z)?a:b);
+    const side=p.x>100?-1:1;
+    unit.mesh.position.set(T.MathUtils.clamp(p.x+side*(12+index*4),-140,140),.5,road+(index-1)*1.7);
+  }
+  unit.mesh.visible=true;
+}
+function updatePatrol(dt){
+  cooldown=Math.max(0,cooldown-dt);
+  noticeClock=Math.max(0,noticeClock-dt);
+  for(const trace of tracers){
+    trace.life=Math.max(0,trace.life-dt);
+    trace.line.visible=trace.life>0;
+    trace.line.material.opacity=trace.life/.15;
+  }
+  if(!wanted)return;
+  heat-=dt;
+  if(heat<=0){
+    clearPatrol();
+    sayCombat('Search ended');
+    return;
+  }
+  const p=position();
+  const fits=(x,z)=>obstacles.every(mesh=>Math.abs(x-mesh.position.x)>mesh.scale.x/2+.38||
+      Math.abs(z-mesh.position.z)>mesh.scale.z/2+.38||mesh.position.y+mesh.scale.y/2<.48);
+  patrol.forEach((unit,index)=>{
+    const mesh=unit.mesh;
+    if(index>=wanted||race||unit.returnAt>localTime){mesh.visible=false;return;}
+    if(!mesh.visible||unit.venue!==indoors)placePatrol(unit,index,p);
+    const dx=p.x-mesh.position.x,dz=p.z-mesh.position.z;
+    const distance=Math.hypot(dx,dz);
+    mesh.rotation.y=Math.atan2(dx,dz);
+    if(distance>1.7){
+      const step=dt*(3.35+index*.25)/Math.max(distance,.01);
+      const x=mesh.position.x+dx*step,z=mesh.position.z+dz*step;
+      if(fits(x,mesh.position.z))mesh.position.x=x;
+      if(fits(mesh.position.x,z))mesh.position.z=z;
+    }
+    if(distance<2.3&&localTime>unit.tagAt&&(!active||Math.abs(active.speed)<4)){
+      unit.tagAt=localTime+2.1;
+      tagPoints++;
+    }
+    for(const leg of [3,4])mesh.children[leg].rotation.x=distance>1.7?Math.sin(localTime*8+leg*Math.PI)*.5:0;
+  });
+  if(tagPoints>=3){
+    clearPatrol();
+    reset();
+    equipped=0;
+    sayCombat('Busted · returned downtown');
+  }
+}
+function showCombatHud(){
+  const visible=!paused&&!race;
+  $('combat').hidden=!visible;
+  $('equip').hidden=Boolean(active);
+  $('equip').textContent=arsenal[equipped].name+' · Q';
+  $('fire').hidden=!equipped||Boolean(active);
+  $('reticle').hidden=!visible||!equipped||Boolean(active);
+  $('wanted').textContent=(wanted?'Wanted '+wanted+' / 3 · '+Math.ceil(heat)+' s · Tags '+tagPoints+'/3':'')+
+    (noticeClock?(wanted?' · ':'')+combatNotice:'');
+}
 let renderer;
 try{
   renderer=new T.WebGLRenderer({canvas:$('world'),antialias:devicePixelRatio<1.6,powerPreference:'high-performance'});
@@ -1075,6 +1273,7 @@ function frame(time){
     }
     if(!race||race.time>=0)move(dt);
     if(race)updateRace(dt);else updateJob(dt);
+    updatePatrol(dt);
     hour=(hour+dt/14)%24;
   }
   updateLocals(paused||mapDialog.open?0:dt);
@@ -1088,9 +1287,10 @@ function frame(time){
   sun.intensity=daylight*2.6;
   windowMaterial.emissive.setHex(daylight<.45?0x9d632a:0x121b20);
   lamps[0].material.emissiveIntensity=1+4*(1-daylight);
-  avatar.visible=!active&&(view!==3||paused);
+  avatar.visible=!active&&(view!==3||paused||Boolean(equipped));
   avatar.position.set(player.position.x,player.position.y,player.position.z);
-  avatar.rotation.y=facing;
+  avatar.rotation.y=equipped&&!active?orbit:facing;
+  weaponMesh.visible=Boolean(equipped)&&!active;
   for(const car of [...cars,raceCar]){
     car.mesh.visible=car!==active||view!==3;
     car.impact=Math.max(0,car.impact-dt);
@@ -1106,7 +1306,20 @@ function frame(time){
   const faceView=view===2;
   const firstPerson=view===3;
   focus.set(p.x,(active?1.3:faceView?1.55:1.36)+jumpHeight,p.z);
-  if(firstPerson){
+  if(equipped&&!active){
+    const yawX=Math.sin(orbit),yawZ=Math.cos(orbit);
+    const aimY=(.42-pitch)*11-.94;
+    focus.set(p.x,1.62+jumpHeight,p.z);
+    delta.set(-yawX,.18,-yawZ).normalize();
+    ray.set(focus,delta);
+    ray.far=3.15;
+    const obstruction=ray.intersectObjects(obstacles,false)[0];
+    const range=obstruction?Math.max(.3,obstruction.distance-.22):3.15;
+    eye.copy(focus).addScaledVector(delta,range);
+    eye.x-=yawZ*.67;
+    eye.z+=yawX*.67;
+    focus.set(eye.x+yawX*16,eye.y+aimY,eye.z+yawZ*16);
+  }else if(firstPerson){
     eye.set(p.x,active?1.65:1.7+jumpHeight,p.z);
     focus.set(p.x+Math.sin(orbit)*15,eye.y+(pitch-.42)*8,p.z+Math.cos(orbit)*15);
   }else{
@@ -1125,6 +1338,7 @@ function frame(time){
   camera.lookAt(focus);
   if(time>=nextHud){
     nextHud=time+85;
+    showCombatHud();
     if(race)showRaceHud();else if(job)showJobHud();else {
       updateMissions();
       if(jobNotice)$('route-status').textContent=jobResult;

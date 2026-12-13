@@ -8,7 +8,7 @@
 <header><span class="brand">METRO<span>VERSE</span></span><small>HASHORATECH GAMING</small></header>
 <aside id="mission"><small id="progress">MISSION 01 / 06</small><strong id="objective">First dispatch</strong><span id="detail">Head to the pickup beacon.</span><span id="distance"></span><span id="route-status"></span><span id="waypoint-status" hidden></span><button id="open-jobs" aria-label="Open city jobs">Jobs</button></aside>
 <section id="radar" aria-label="Minimap"><div><b>N</b><span id="clock">08:00</span></div><canvas id="map" width="170" height="170"></canvas><div class="map-tools"><button id="open-map" aria-label="Open city map">Map</button><button id="camera-view" aria-label="Change camera view">Camera</button></div></section>
-<div id="status"><span id="mode">ON FOOT</span><b id="speed"></b><span id="condition" hidden></span></div><div id="impact" aria-hidden="true"></div>
+<div id="status"><span id="mode">ON FOOT</span><b id="speed"></b><span id="condition" hidden></span></div><div id="impact" aria-hidden="true"></div><div id="reticle" hidden aria-hidden="true">+</div><div id="combat" hidden><strong id="wanted" role="status"></strong><div><button id="equip" aria-label="Cycle weapon">Unarmed</button><button id="fire" aria-label="Fire weapon" hidden>Fire</button></div></div>
 <button id="action" hidden>Enter car</button>
 <button id="venue" hidden></button>
 <button id="talk" hidden></button><p id="conversation" role="status" hidden></p>
@@ -19,7 +19,7 @@
 <p id="intro">Explore the city on foot or get behind the wheel. Follow amber beacons through six missions, from a first dispatch to timed routes across the city.</p>
 <div class="character-row"><canvas id="portrait" width="80" height="80" role="img" aria-label="Character portrait"></canvas><div><label class="character">Character <select id="character"><option value="0">Ari · Courier</option><option value="1">Maya · Engineer</option><option value="2">Kai · Driver</option></select></label><p id="home-preview"></p></div></div>
 <button id="start" disabled>Loading city…</button>
-<button id="online">Multiplayer</button><p class="keys"><kbd>WASD</kbd> Move / drive <kbd>E</kbd> Enter / exit <kbd>Shift</kbd> Sprint / brake<br>Drag to look · <kbd>Esc</kbd> Pause · <kbd>R</kbd> Reset position · <kbd>F</kbd> Use venue · <kbd>G</kbd> Talk · <kbd>Space</kbd> Jump<br><kbd>M</kbd> City map · <kbd>C</kbd> Camera views<br>Touch devices use on-screen controls.</p>
+<button id="online">Multiplayer</button><p class="keys"><kbd>WASD</kbd> Move / drive <kbd>E</kbd> Enter / exit <kbd>Shift</kbd> Sprint / brake<br>Drag to look · <kbd>Esc</kbd> Pause · <kbd>R</kbd> Reset position · <kbd>F</kbd> Use venue · <kbd>G</kbd> Talk · <kbd>Space</kbd> Jump<br><kbd>Q</kbd> Cycle weapon · <kbd>X</kbd> Fire<br><kbd>M</kbd> City map · <kbd>C</kbd> Camera views<br>Touch devices use on-screen controls.</p>
 </div></div>
 <dialog id="jobs"><form method="dialog"><button class="close" aria-label="Close city jobs">×</button></form><h2>City jobs</h2><p>Choose a side job. Your dispatch progress is saved.</p><button id="start-vault">The Meridian Job</button><button id="start-medical">Emergency Run</button><button id="cancel-job" hidden>End active job</button></dialog>
 <dialog id="puzzle"><form method="dialog"><button class="close" aria-label="Close symbol puzzle">×</button></form><h2>Vault symbol puzzle</h2><p id="pattern"></p><div id="symbols"></div><p id="puzzle-result" role="status"></p></dialog>
