@@ -776,7 +776,28 @@ for(const side of [-1,1]){
 }
 cars.push(ambulance);
 const sea=buildCoast(scene,solid,body,C,sign);
-buildProving(scene,solid,body,C,box,sign);
+buildProving(scene,(x,y,z,w,h,d,color)=>{
+  if(z===-388&&w===192){
+    solid(-94,y,z,4,h,d,color);
+    return solid(15,y,z,162,h,d,color);
+  }
+  return solid(x,y,z,w,h,d,color);
+},body,C,box,sign);
+const airportNorth=-1161;
+const airportContains=(x,z)=>x>-96&&x<904&&z>=airportNorth&&z<=-388;
+solid(404,-.27,(airportNorth-388)/2,1000,.54,773,0x597363);
+for(const x of [-96,904])solid(x,.65,(airportNorth-388)/2,.8,1.3,773,0x77848a);
+solid(404,.65,airportNorth,1000,1.3,.8,0x77848a);
+box(scene,-78,.054,-766,22,.075,792,0x363f49);
+for(let z=-392;z>airportNorth+5;z-=14){
+  box(scene,-78,.103,z,.24,.022,5.5,0xeee2bd);
+  for(const x of [-88,-68])box(scene,x,.094,z,.18,.12,.18,0x75daff,0x75daff);
+}
+for(const z of [-515,-815,-1090]){
+  box(scene,31,.053,z,204,.06,12,0x464e52);
+  solid(112,3,z-12,24,6,16,0x687984);
+  box(scene,112,2.14,z-3.94,18,4.15,.14,0x394b53);
+}
 const airfield={name:'Westfield Airport',x:-78,z:-182};
 const airbase={name:'Westfield Air Guard Base',x:-78,z:-358};
 const apron={name:'Aircraft Spawn Apron',x:-78,z:-177};
@@ -784,11 +805,49 @@ box(scene,-78,.055,-270,17,.07,205,0x363f49);
 for(let z=-172;z>-372;z-=8)box(scene,-78,.099,z,.20,.025,3.5,0xecdcb1);
 for(const x of [-86,-70])for(let z=-170;z>-374;z-=12)
   box(scene,x,.11,z,.19,.1,.19,0x6fdbff,0x6fdbff);
-for(const [x,z,label] of [[-61,-176,'WESTFIELD TERMINAL'],[-58,-361,'AIR GUARD HANGAR']]){
+for(const [x,z,label] of [[-58,-361,'AIR GUARD HANGAR']]){
   solid(x,2.7,z,11,5.4,14,0x496373);
   for(const dx of [-3.6,0,3.6])box(scene,x+dx,2.2,z+7.05,2.8,2.3,.14,0x729db0);
   sign(label,x,4.6,z+7.12,0,10);
 }
+// Open central entrance, ground concourse, and stair access to the viewing gallery.
+const terminalX=-43,terminalZ=-199;
+solid(terminalX,8.35,terminalZ,36,.5,30,0x657b86);
+for(const side of [-1,1]){
+  solid(terminalX+side*18,4.05,terminalZ,.4,8.1,30,0x546d7c);
+  solid(terminalX+side*10.25,3.96,-184,15.5,7.92,.35,0x516e7d);
+  for(const x of [6,10,14])box(scene,terminalX+side*x,5.72,-183.78,3.08,1.63,.08,0x88acb4);
+}
+solid(terminalX,4.05,-214,36,8.1,.36,0x516e7d);
+solid(terminalX,5.76,-184,5.2,4.55,.36,0x516e7d);
+sign('WESTFIELD INTERNATIONAL',terminalX,5.12,-183.76,0,23);
+box(scene,terminalX,.048,terminalZ,35,.04,29,0xc3c5b6);
+solid(terminalX,3.86,-210,35.55,.28,8,0x7c8f96);
+for(const x of [-55,-48,-39]){
+  solid(x,.59,-204,4.4,1.18,1.45,0x586c75);
+  box(scene,x,1.22,-204,4.65,.12,1.58,0xbca17d);
+  box(scene,x,1.57,-204.2,.71,.48,.12,0x283e48);
+}
+for(const x of [-56,-49,-42,-37]){
+  solid(x,.26,-190,3.4,.52,.73,0x546b77);
+  box(scene,x,.66,-190.29,3.4,.5,.14,0x546b77);
+  solid(x,4.25,-210,2.8,.5,.7,0x546b77);
+}
+const stairX=-29.5,run=12,rise=4,angle=Math.atan2(rise,run);
+const stairs=body(stairX,1.88,-200,new C.Box(new C.Vec3(1.55,.12,Math.hypot(run,rise)/2)));
+stairs.quaternion.setFromEuler(angle,0,0);
+stairs.aabbNeedsUpdate=true;
+for(let step=0;step<24;step++){
+  const fraction=(step+.5)/24;
+  box(scene,stairX,fraction*rise-.075,-194-fraction*run,3.1,.15,.5,0x85959a);
+}
+for(const x of [stairX-1.57,stairX+1.57]){
+  const rail=box(scene,x,2.85,-200,.08,.10,Math.hypot(run,rise),0x303f45);
+  rail.rotation.x=angle;
+  for(const f of [.05,.25,.45,.65,.85])box(scene,x,.43+f*rise,-194-f*run,.07,.86,.07,0x303f45);
+}
+sign('VIEWING GALLERY',stairX,2.5,-193.7,0,5);
+sign('DEPARTURES · EVERY 2 HOURS',-48,3,-213.72,0,13);
 function aircraftMesh(model,color=model.color){
   const mesh=new T.Group();
   const rotor=model.aircraft==='heli';
@@ -824,7 +883,7 @@ function makeAircraft(model,color){
 function fly(dt,throttle,turn,descend){
   const craft=active,p=craft.physics.position;
   const heli=craft.aircraft==='heli';
-  const runway=Math.abs(p.x+78)<8&&p.z<-161&&p.z>-372;
+  const runway=Math.abs(p.x+78)<8&&p.z<-161&&p.z>airportNorth+3;
   craft.speed=T.MathUtils.clamp(craft.speed+dt*(throttle*craft.accel-(descend?12:1)),0,craft.top);
   craft.heading-=turn*dt*(heli?1.7:1.12);
   orbit-=turn*dt*(heli?1.7:1.12);
@@ -832,8 +891,8 @@ function fly(dt,throttle,turn,descend){
   const nextY=T.MathUtils.clamp(p.y+lift*dt,.63,115);
   p.y=runway?nextY:Math.max(8,nextY);
   const travel=craft.speed*dt;
-  p.x=T.MathUtils.clamp(p.x+Math.sin(craft.heading)*travel,-90,90);
-  p.z=T.MathUtils.clamp(p.z+Math.cos(craft.heading)*travel,-379,-156);
+  p.x=T.MathUtils.clamp(p.x+Math.sin(craft.heading)*travel,-90,p.z<-390?900:90);
+  p.z=T.MathUtils.clamp(p.z+Math.cos(craft.heading)*travel,airportNorth+3,p.x>90?-391:-156);
   craft.physics.aabbNeedsUpdate=true;
   craft.airborne=p.y>1;
 }
@@ -1108,7 +1167,7 @@ function isRoadCar(car){return Boolean(car&&!car.bike&&!car.boat&&!car.aircraft)
 function beginTransfer(car,direction){
   if(Math.abs(car.speed)>1.6){sayCombat('Stop the car before using the driver door');return;}
   const from=direction==='exit'?driverSeat(car):player.position;
-  const safe=(x,z)=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z))&&
+  const safe=(x,z)=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z)||airportContains(x,z))&&
     !isWater(x,z)&&obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.22||
       Math.abs(x-mesh.position.x)>mesh.scale.x/2+.39||Math.abs(z-mesh.position.z)>mesh.scale.z/2+.39)&&
     cars.every(other=>other===car||Math.hypot(x-other.physics.position.x,z-other.physics.position.z)>1.62);
@@ -1185,7 +1244,7 @@ function interact(){
       x:physics.position.x+(side?Math.cos(heading)*side*2.1:-Math.sin(heading)*2.65),
       z:physics.position.z+(side?-Math.sin(heading)*side*2.1:-Math.cos(heading)*2.65)
     }));
-    const spot=options.find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z)) &&
+    const spot=options.find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z)||airportContains(x,z)) &&
       obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.22||Math.abs(x-mesh.position.x)>mesh.scale.x/2+.53 ||
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+.53) &&
       cars.every(car=>car===active||Math.hypot(x-car.physics.position.x,z-car.physics.position.z)>2.4));
@@ -1447,6 +1506,7 @@ function drawMap(){
   minimap.fillStyle='#172635';
   minimap.fillRect(0,0,170,170);
   minimap.fillStyle='#4b675c';
+  minimap.fillRect(mx(-96),mz(airportNorth),1000*scale,773*scale);
   minimap.fillRect(mx(proving.left),mz(proving.north),192*scale,239*scale);
   minimap.fillStyle='#a2a9af';
   for(const [x,z,w,d] of motorRoads)minimap.fillRect(mx(x-w/2),mz(z-d/2),w*scale,d*scale);
@@ -1542,6 +1602,7 @@ const locations=[
   motorPark,
   airfield,
   apron,
+  {name:'Westfield Terminal Entrance',x:terminalX,z:-182},
   airbase,
   foundryService,
   hillPin,
@@ -1591,6 +1652,7 @@ function drawOverview(){
   overview.fillStyle='#142233';
   overview.fillRect(0,0,360,360);
   overview.fillStyle='#4b675c';
+  overview.fillRect(mapX(-96),4,360-mapX(-96),Math.max(1,mapZ(-388)-4));
   overview.fillRect(mapX(proving.left),mapZ(proving.north),192*.315,239*.61);
   overview.fillStyle='#a2a9af';
   for(const [x,z,w,d] of motorRoads)overview.fillRect(mapX(x-w/2),mapZ(z-d/2),w*.315,d*.61);
@@ -2176,7 +2238,7 @@ function spawnVehicle(model){
   const offsets=[0,Math.PI/2,-Math.PI/2,Math.PI,Math.PI/4,-Math.PI/4];
   const p=position();
   const point=offsets.map(offset=>({x:p.x+Math.sin(orbit+offset)*3.15,z:p.z+Math.cos(orbit+offset)*3.15}))
-    .find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<146||(inForest(x,z)&&Math.abs(z+80)<4)||inProving(x,z))&&
+    .find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<146||(inForest(x,z)&&Math.abs(z+80)<4)||inProving(x,z)||airportContains(x,z))&&
       obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.1||Math.abs(x-mesh.position.x)>mesh.scale.x/2+1.6||
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+1.6)&&
       cars.every(car=>car===garageVehicle||distanceTo(x,z,car.physics.position)>3.1));
