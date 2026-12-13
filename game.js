@@ -518,6 +518,8 @@ function useVenue(){
   if(!job&&!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4){enterRace();return;}
   const venue=availableVenue();
   if(venue?.kind!=='metro')return;
+  const minutes=Math.floor(hour*60);
+  if(minutes%30>=5){sayCombat('Next metro at '+transitClock(minutes+30-minutes%30));return;}
   const destination=venues.find(other=>other.kind==='metro'&&other!==venue);
   player.position.set(destination.doorX,.52,destination.doorZ);
   player.velocity.setZero();
@@ -582,7 +584,7 @@ transformButton.onclick=toggleVehicleForm;
 document.body.append(transformButton);
 function toggleVehicleForm(){
   const car=active;
-  if(paused||!car||car.boat||car.airborne||transfer||race)return;
+  if(paused||!car||car.boat||car.aircraft||car.airborne||transfer||race)return;
   if(!car.robot){
     const originalParts=[...car.mesh.children];
     const rig=new T.Group(),paint=car.modelSpec?.color??0xe8b956;
@@ -712,6 +714,9 @@ const models=[
   {name:'Sable Water Lorry',desc:'Utility truck with a cylindrical water tank',variant:'tanker',color:0x5aadd6,top:20,accel:8},
   {name:'Nightline Cruiser',desc:'Low road bike with twin exhaust',variant:'cruiser',color:0x683a51,top:29,accel:14,bike:true},
   {name:'Metro Step-Through',desc:'Compact city scooter',variant:'scooter',color:0x8ed4ab,top:18,accel:12,bike:true},
+  {name:'Westfield H-12 Helicopter',desc:'Vertical lift and hover',variant:'h12',aircraft:'heli',color:0x438a80,top:22,accel:9},
+  {name:'Air Guard F-45 Jet',desc:'Fast fictional fighter',variant:'f45',aircraft:'jet',color:0x838e9e,top:48,accel:18},
+  {name:'Sable Twin Transport',desc:'Twin-engine runway aircraft',variant:'twin',aircraft:'plane',color:0xdcd8c0,top:33,accel:12},
   {name:'Trail Dirt Bike',desc:'Stunt motorcycle',variant:'dirt',color:0xffa73f,top:28,accel:17,bike:true}
 ];
 const cars=[
@@ -772,6 +777,86 @@ for(const side of [-1,1]){
 cars.push(ambulance);
 const sea=buildCoast(scene,solid,body,C,sign);
 buildProving(scene,solid,body,C,box,sign);
+const airfield={name:'Westfield Airport',x:-78,z:-182};
+const airbase={name:'Westfield Air Guard Base',x:-78,z:-358};
+const apron={x:-78,z:-177};
+box(scene,-78,.055,-270,17,.07,205,0x363f49);
+for(let z=-172;z>-372;z-=8)box(scene,-78,.099,z,.20,.025,3.5,0xecdcb1);
+for(const x of [-86,-70])for(let z=-170;z>-374;z-=12)
+  box(scene,x,.11,z,.19,.1,.19,0x6fdbff,0x6fdbff);
+for(const [x,z,label] of [[-61,-176,'WESTFIELD TERMINAL'],[-58,-361,'AIR GUARD HANGAR']]){
+  solid(x,2.7,z,11,5.4,14,0x496373);
+  for(const dx of [-3.6,0,3.6])box(scene,x+dx,2.2,z+7.05,2.8,2.3,.14,0x729db0);
+  sign(label,x,4.6,z+7.12,0,10);
+}
+function aircraftMesh(model,color=model.color){
+  const mesh=new T.Group();
+  const rotor=model.aircraft==='heli';
+  box(mesh,0,.62,0,rotor?.97:1.07,.81,rotor?2.4:4.6,color);
+  box(mesh,0,1.02,.65,.79,.40,1.15,0x42657a);
+  box(mesh,0,.88,-2.1,.33,.34,1.5,color);
+  box(mesh,0,1.32,-2.64,.13,.75,.49,color);
+  if(rotor){
+    const blade=new T.Group();
+    blade.position.y=1.55;
+    mesh.add(blade);
+    box(blade,0,0,0,5.2,.07,.17,0x26343c);
+    box(blade,0,0,0,.17,.07,5.2,0x26343c);
+    mesh.userData.rotor=blade;
+  }else{
+    const span=model.aircraft==='jet'?4.8:6.4;
+    box(mesh,0,.45,-.32,span,.15,1.15,color);
+    box(mesh,0,.76,-2.55,2.5,.13,.57,color);
+    for(const x of [-1.15,1.15])box(mesh,x,.32,-.22,.45,.39,1.3,0x404959);
+  }
+  return mesh;
+}
+function makeAircraft(model,color){
+  const mesh=aircraftMesh(model,color);
+  scene.add(mesh);
+  const physics=body(apron.x,.63,apron.z,new C.Box(new C.Vec3(.55,.63,2)));
+  physics.collisionResponse=false;
+  const craft=vehicleDynamics(mesh,physics,Math.PI);
+  craft.aircraft=model.aircraft;
+  craft.steeringRate=1;
+  return craft;
+}
+function fly(dt,throttle,turn,descend){
+  const craft=active,p=craft.physics.position;
+  const heli=craft.aircraft==='heli';
+  const runway=Math.abs(p.x+78)<8&&p.z<-161&&p.z>-372;
+  craft.speed=T.MathUtils.clamp(craft.speed+dt*(throttle*craft.accel-(descend?12:1)),0,craft.top);
+  craft.heading-=turn*dt*(heli?1.7:1.12);
+  orbit-=turn*dt*(heli?1.7:1.12);
+  const lift=heli?(throttle>0?7:descend||throttle<0?-6:0):descend?-8:craft.speed>craft.top*.47&&throttle>0?(craft.aircraft==='jet'?14:8):-2.8;
+  const nextY=T.MathUtils.clamp(p.y+lift*dt,.63,115);
+  p.y=runway?nextY:Math.max(8,nextY);
+  const travel=craft.speed*dt;
+  p.x=T.MathUtils.clamp(p.x+Math.sin(craft.heading)*travel,-90,90);
+  p.z=T.MathUtils.clamp(p.z+Math.cos(craft.heading)*travel,-379,-156);
+  craft.physics.aabbNeedsUpdate=true;
+  craft.airborne=p.y>1;
+}
+for(const station of venues.filter(venue=>venue.kind==='metro')){
+  const side=Math.sign(station.doorZ-station.z);
+  const z=station.doorZ+side*.8;
+  box(scene,station.doorX,2.24,z,5.8,.18,2.4,0x31616b);
+  for(const x of [-2.7,2.7])box(scene,station.doorX+x,1.15,z,.16,2.25,.16,0x486973);
+  box(scene,station.doorX+1.9,.51,z,.85,.14,.44,0xa6ccd0);
+  sign('METRO · EVERY 30 MIN',station.doorX,2.62,z+side*.1,side>0?0:Math.PI,5.9);
+}
+const scheduledFlight=aircraftMesh({aircraft:'plane',color:0xf3e6d4});
+scene.add(scheduledFlight);
+function tickAirport(){
+  const minutes=hour*60;
+  const phase=minutes%120;
+  scheduledFlight.visible=phase<18;
+  scheduledFlight.position.set(-78,Math.max(.8,Math.abs(phase-9)*2.6),-190-phase*9);
+  scheduledFlight.rotation.y=Math.PI;
+}
+function transitClock(minutes){
+  return String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+}
 const motorPark={name:'Foundry Motor Park',x:32,z:-186};
 const foundryService={name:'Foundry Service Bay',x:79,z:-215};
 const foundryGates=[[12,-183],[55,-183],[58,-207],[55,-231],[10,-231],[0,-207],[0,-183]];
@@ -1019,7 +1104,7 @@ function nearestCar(){
   },null);
 }
 let transfer=null,transferPose=null;
-function isRoadCar(car){return Boolean(car&&!car.bike&&!car.boat);}
+function isRoadCar(car){return Boolean(car&&!car.bike&&!car.boat&&!car.aircraft);}
 function beginTransfer(car,direction){
   if(Math.abs(car.speed)>1.6){sayCombat('Stop the car before using the driver door');return;}
   const from=direction==='exit'?driverSeat(car):player.position;
@@ -1071,6 +1156,21 @@ function interact(){
   if(!active&&tower.doorNear(position())){tower.toggleDoor(position());return;}
   const entrance=venueDoor();
   if(entrance){entrance.open=!entrance.open;return;}
+  const aircraft=!active&&nearestCar();
+  if(aircraft?.aircraft){
+    active=aircraft;
+    orbit=aircraft.heading;
+    player.velocity.setZero();
+    return;
+  }
+  if(active?.aircraft){
+    if(active.airborne||active.speed>1.3){sayCombat('Land on the runway and stop before leaving');return;}
+    player.position.set(active.physics.position.x+2.3,.52,active.physics.position.z);
+    player.velocity.setZero();
+    player.aabbNeedsUpdate=true;
+    active=null;
+    return;
+  }
   if(active?.robot?.enabled){toggleVehicleForm();return;}
   if(isRoadCar(active)){if(!active.airborne)beginTransfer(active,'exit');return;}
   if(!active&&!safari.doorNear(position())){
@@ -1283,7 +1383,9 @@ function move(dt){
   const forward=Number(nowDown('KeyW','ArrowUp'))-Number(nowDown('KeyS','ArrowDown'));
   const right=Number(nowDown('KeyD','ArrowRight'))-Number(nowDown('KeyA','ArrowLeft'));
   const boost=nowDown('ShiftLeft','ShiftRight')||(Boolean(active)&&nowDown('Space'));
-  if(active?.boat){
+  if(active?.aircraft){
+    fly(dt,forward,right,boost);
+  }else if(active?.boat){
     orbit+=steerBoat(active,forward,right,boost,dt);
     world.broadphase.dirty=true;
   }else if(active){
@@ -1326,7 +1428,7 @@ function move(dt){
     legs.forEach((leg,index)=>{leg.rotation.x=(forward||right)?Math.sin(steps+index*Math.PI)*.58:0});
   }
   world.step(1/120,dt,8);
-  if(active&&!active.boat){
+  if(active&&!active.boat&&!active.aircraft){
     if(isWater(active.physics.position.x,active.physics.position.z)){
       active.physics.position.x=coast.edge+3;
       active.physics.position.y=active.rest+.45;
@@ -1438,6 +1540,8 @@ const locations=[
   ...forestLocations,
   ...provingLocations,
   motorPark,
+  airfield,
+  airbase,
   foundryService,
   hillPin,
   towerLocation,
@@ -2046,6 +2150,10 @@ $('garage-search').addEventListener('keydown',event=>{
   filterGarage();
 });
 function spawnVehicle(model){
+  if(model.aircraft&&(!inProving(position().x,position().z)||distanceTo(apron.x,apron.z)>16)){
+    $('garage-status').textContent='Spawn aircraft at the Westfield Airport apron.';
+    return;
+  }
   if(!garageAccess(model)){
     const price=garagePrice(model);
     if(campaign.credits<price){
@@ -2070,7 +2178,7 @@ function spawnVehicle(model){
       obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.1||Math.abs(x-mesh.position.x)>mesh.scale.x/2+1.6||
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+1.6)&&
       cars.every(car=>car===garageVehicle||distanceTo(x,z,car.physics.position)>3.1));
-  if(!point){$('garage-status').textContent='There is no room beside you. Move into an open street.';return;}
+  if(!point&&!model.aircraft){$('garage-status').textContent='There is no room beside you. Move into an open street.';return;}
   if(garageVehicle&&garageVehicle!==homeStoredCar){
     cars.splice(cars.indexOf(garageVehicle),1);
     world.removeBody(garageVehicle.physics);
@@ -2079,7 +2187,7 @@ function spawnVehicle(model){
   }
   const paint=$('garage-paint').value;
   const color=paint?Number.parseInt(paint,16):model.color;
-  const vehicle=model.bike?makeBike(point.x,point.z,{...model,color},orbit):
+  const vehicle=model.aircraft?makeAircraft(model,color):model.bike?makeBike(point.x,point.z,{...model,color},orbit):
     makeCar(point.x,point.z,color,orbit,false,model.variant);
   if(paint&&partnerNearby())addBond(1);
   vehicle.name=model.name;
@@ -2296,7 +2404,7 @@ function openPhone(){
   const stats=profile();
   $('phone-team').textContent=looks[lead].name+' · '+(partnerIndex()===null?'Solo':bondName()+' · Bond '+campaign.bond+'/100 · '+(following?'Partner following':'Partner holding'));
   $('phone-condition').textContent='Energy '+Math.ceil(stats.energy)+'% · Hygiene '+Math.ceil(stats.hygiene)+'% · Fitness '+stats.fitness;
-  $('phone-weather').textContent='Now '+weather()+' · '+forecast[next%4]+' forecast at '+String(next*6%24).padStart(2,'0')+':00';
+  $('phone-weather').textContent='Westfield flights every 2 hours · Metro every 30 minutes | Now '+weather()+' · '+forecast[next%4]+' forecast at '+String(next*6%24).padStart(2,'0')+':00';
   $('phone-money').textContent='Credits '+campaign.credits;
   $('phone-safari').textContent='Field guide · '+(recorded.size?[...recorded].join(', '):'No sightings logged');
   $('phone-memory').textContent=campaign.memory?'Origin choice: '+campaign.memory:'Choose how your partnership began. This changes partner dialogue.';
@@ -2494,6 +2602,7 @@ function frame(time){
     else if(!tower.riding()&&(!race||race.time>=0))move(dt);
     if(race)updateRace(dt);else updateJob(dt);
     tickSpeedTrap();
+    tickAirport();
     tickFoundry(dt);
     updatePatrol(dt);
     hour=(hour+dt/14)%24;
@@ -2576,6 +2685,7 @@ function frame(time){
         limb.rotation.x=Math.sin(robot.time+i*Math.PI/2)*Math.min(.55,Math.abs(car.speed)*.055);
       });
     }
+    if(car.mesh.userData.rotor&&playing)car.mesh.userData.rotor.rotation.y+=dt*(car===active?22:2);
     animateRoadCar(car.mesh,car.speed,car.steer,playing?dt:0);
     if(renderer.shadowMap.enabled&&car===active)car.mesh.traverse(part=>{if(part.isMesh)part.castShadow=true;});
     for(const {fork,wheel,rim,front} of car.wheels||[]){
@@ -2588,7 +2698,7 @@ function frame(time){
     car.pitch=T.MathUtils.lerp(car.pitch,car===active?T.MathUtils.clamp(-car.physics.velocity.y*.037,-.3,.32):0,1-Math.exp(-dt*8));
     car.mesh.rotation.x=car.pitch+car.bounce*.5;
   }
-  transformButton.hidden=!active||Boolean(active.boat)||Boolean(race)||paused;
+  transformButton.hidden=!active||Boolean(active.boat)||Boolean(active.aircraft)||Boolean(race)||paused;
   transformButton.textContent=active?.robot?.enabled?'Vehicle form · B':'Robot form · B';
   $('impact').style.opacity=String(Math.max(playerHit,active?.impact??0)*.9);
   const jumpHeight=Math.max(0,p.y-(active?.rest??.5));
@@ -2643,11 +2753,11 @@ function frame(time){
     const door=!active&&safari.doorNear(position());
     const lift=!active&&!tower.riding()&&tower.onDeck(position());
     const callLift=!active&&tower.canCall(position());
-    $('mode').textContent=transfer?(transferPose?.label||'Driver door'):active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
+    $('mode').textContent=active?.aircraft?'FLIGHT · '+Math.round(position().y)+' m · W climb / Shift descend':transfer?(transferPose?.label||'Driver door'):active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
     $('speed').textContent=active?Math.round(Math.abs(active.speed)*(active.boat?1.94384:3.6))+(active.boat?' kn':' km/h'):'';
     const entrance=venueDoor();
     $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door&&!towerDoor&&!homeDoor&&!entrance);
-    $('action').textContent=race?'Race again · R':homeDoor?(home.doorOpen()?'Close home door · E':'Open home door · E'):towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):entrance?(entrance.open?'Walk through doorway':'Open building door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
+    $('action').textContent=race?'Race again · R':active?.aircraft?'Leave aircraft · E':nearby?.aircraft?'Board aircraft · E':homeDoor?(home.doorOpen()?'Close home door · E':'Open home door · E'):towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):entrance?(entrance.open?'Walk through doorway':'Open building door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
     $('boost').textContent=active?'Brake':'Sprint';
     $('jump').hidden=Boolean(active);
     $('condition').hidden=!active||Boolean(race);
