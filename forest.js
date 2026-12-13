@@ -1,8 +1,10 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export const forest={west:148,east:485,north:-141,south:-33};
+export const forest={west:148,east:745,north:-141,south:-33};
 export const forestLocations=[
+  {name:'Fernwild Long Meadow',x:590,z:-80},
+  {name:'East Ridge Lookout',x:700,z:-79},
   {name:'East Safari Gate',x:151,z:-80},
   {name:'Fernwild Visitor Center',x:201,z:-69},
   {name:'Sauropod Glade',x:253,z:-104},
@@ -93,8 +95,8 @@ function cameraClear(ray,from,to,objects){
   return !ray.intersectObjects(objects,false).length;
 }
 export function createForest(scene,solid,body,C,sign,obstacles){
-  solid(316.5,-.45,-87,337,.9,109,0x5b7048);
-  for(const z of [forest.north,forest.south])solid(316.5,1,z,337,2,.8,0x485b43);
+  solid(446.5,-.45,-87,597,.9,109,0x5b7048);
+  for(const z of [forest.north,forest.south])solid(446.5,1,z,597,2,.8,0x485b43);
   solid(forest.east,1,-87,.75,2,109,0x485b43);
   for(const [z,length] of [[-113,56],[-49,32]])solid(150,1,z,.75,2,length,0x506246);
   piece(scene,0x797461,315.5,.026,-80,331,.035,12.5);
@@ -104,6 +106,18 @@ export function createForest(scene,solid,body,C,sign,obstacles){
   rampBody.quaternion.setFromEuler(0,0,.171);
   rampBody.aabbNeedsUpdate=true;
   sign('HILL LOOKOUT',433,7,-85,0,7);
+  mesh(scene,new T.BoxGeometry(280,.055,9),0xc0ac85,600,.027,-80);
+  for(const [x,z,angle] of [[682,-79,-.17],[714,-79,.17]]){
+    const slope=mesh(scene,new T.BoxGeometry(15,.32,32.46),0x8c7757,x,2.58,z);
+    slope.rotation.z=0;
+    slope.rotation.y=Math.PI/2;
+    slope.rotateX(angle);
+    const collider=body(x,2.58,z,new C.Box(new C.Vec3(7.5,.16,16.23)));
+    collider.quaternion.setFromEuler(0,Math.PI/2,0);
+    collider.quaternion.mult(new C.Quaternion().setFromEuler(angle,0,0),collider.quaternion);
+    collider.aabbNeedsUpdate=true;
+  }
+  sign('FERNWILD LONG MEADOW',548,2.9,-86,0,10);
   solid(435,2.55,-80,23,5.1,12,0x59694f);
   piece(scene,0x8c8069,201,.032,-66,13,.028,17);
   for(let x=153;x<478;x+=9)piece(scene,0xe1c283,x,.052,-80,3,.018,.13);
@@ -154,8 +168,8 @@ export function createForest(scene,solid,body,C,sign,obstacles){
   const treePositions=[];
   let seed=127;
   const random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
-  for(let i=0;i<760;i++){
-    const x=153+random()*326,z=-138+random()*102;
+  for(let i=0;i<480;i++){
+    const x=153+random()*586,z=-138+random()*102;
     const clear=forestLocations.some(location=>Math.hypot(location.x-x,location.z-z)<12.5);
     if(clear||Math.abs(z+80)<9.6||(x>187&&x<215&&z>-75&&z<-45))continue;
     treePositions.push([x,z,4+random()*6]);
