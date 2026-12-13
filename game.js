@@ -562,6 +562,13 @@ for(const side of [-1,1]){
 }
 cars.push(ambulance);
 const sea=buildCoast(scene,solid,body,C,sign);
+for(const boat of sea.boats){
+  boat.rider=avatar.clone(true);
+  boat.rider.scale.setScalar(.83);
+  boat.rider.position.set(0,.24,boat.personal?-.49:-.89);
+  boat.rider.visible=false;
+  boat.mesh.add(boat.rider);
+}
 const waterHere=()=>!active&&!indoors&&isWater(player.position.x,player.position.z);
 const ramps=[
   {name:'Downtown Stunt Ramp',x:0,z:67,angle:-.26,width:5.7,length:12},
@@ -716,7 +723,7 @@ function distanceTo(x,z,p=position()){return Math.hypot(x-p.x,z-p.z)}
 function nearestCar(){
   return [...cars,...sea.boats].reduce((best,car)=>{
     const distance=distanceTo(car.physics.position.x,car.physics.position.z);
-    if(distance>=(car.boat?6.75:4))return best;
+    if(distance>=(car.boat?7.6:4))return best;
     return !best||distance<distanceTo(best.physics.position.x,best.physics.position.z)?car:best;
   },null);
 }
@@ -1853,6 +1860,10 @@ function frame(time){
   updateLocals(playing?dt:0);
   updateTeam(playing?dt:0);
   renderCoast(sea,time/1000);
+  for(const boat of sea.boats){
+    boat.rider.visible=boat===active&&view!==3;
+    if(boat.rider.visible){dress(boat.rider,Number($('character').value));renderHuman(boat.rider,dt,{seated:true});}
+  }
   updateWildlife(playing?dt:0,position(),indoors||race);
   patient.visible=job?.phase==='patient'||job?.phase==='board';
   parcel.visible=job?.phase==='loot';
