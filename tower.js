@@ -15,8 +15,14 @@ export function buildTower(scene,solid,body,C,box,sign){
   solid(x,5.53,-11,2.4,5.74,.35,wall);
   sign('HARBORLINE TOWER',x,3.65,-10.79,0,13);
   const {minX,maxX,minZ,maxZ}={minX:62.15,maxX:66.15,minZ:-24,maxZ:-20};
+  // The first floor leaves open bays above both flights. The roof stays closed above them.
+  for(const side of [51.8,68.2]){
+    solid(side,floorHeight-.14,-24.5,3.6,.28,9,0x9aaab0);
+  }
   for(const y of [floorHeight,2*floorHeight]){
-    for(const [left,right,back,front] of [[50,minX,-29,-11],[maxX,70,-29,-11],[minX,maxX,-29,minZ],[minX,maxX,maxZ,-11]]){
+    const edgeLeft=y===floorHeight?53.6:50;
+    const edgeRight=y===floorHeight?66.4:70;
+    for(const [left,right,back,front] of [[edgeLeft,minX,-29,-11],[maxX,edgeRight,-29,-11],[minX,maxX,-29,minZ],[minX,maxX,maxZ,-11]]){
       solid((left+right)/2,y-.14,(back+front)/2,right-left,.28,front-back,0x9aaab0);
     }
   }
@@ -24,6 +30,52 @@ export function buildTower(scene,solid,body,C,box,sign){
     for(const dx of [-7,-4,4,7])box(scene,x+dx,y,-10.79,2.5,1.36,.055,0x6399a9,0x14242c);
     solid(55,y-.93,-19.3,4,1.14,1.25,0x55646e);
     box(scene,55,y-.32,-19.3,4.15,.12,1.38,0xa9916d);
+  }
+  const flights=[{x:51.8,moving:true},{x:68.2,moving:false}];
+  const run=7.5, rise=floorHeight, lower=-12.5, upper=lower-run, width=2.65;
+  const angle=Math.atan2(rise,run);
+  const stepCount=22;
+  for(const flight of flights){
+    // Continuous collision beneath the treads prevents the capsule snagging on risers.
+    const ramp=body(flight.x,rise/2-.10,(lower+upper)/2,
+      new C.Box(new C.Vec3(width/2,.09,Math.hypot(run,rise)/2)));
+    ramp.quaternion.setFromEuler(angle,0,0);
+    ramp.aabbNeedsUpdate=true;
+    const stepDepth=run/stepCount;
+    flight.treads=Array.from({length:stepCount},(_,i)=>{
+      const progress=(i+.5)/stepCount;
+      return box(scene,flight.x,progress*rise-.094,lower-progress*run,width,.16,stepDepth,
+        flight.moving?0x383e44:0x7e9198);
+    });
+    for(const side of [-1,1]){
+      const railX=flight.x+side*(width/2+.09);
+      const rail=box(scene,railX,rise/2+.88,(lower+upper)/2,.12,.13,Math.hypot(run,rise),trim);
+      rail.rotation.x=angle;
+      const guard=body(railX,rise/2+.47,(lower+upper)/2,
+        new C.Box(new C.Vec3(.06,.48,Math.hypot(run,rise)/2)));
+      guard.quaternion.setFromEuler(angle,0,0);
+      guard.aabbNeedsUpdate=true;
+      for(const progress of [.1,.3,.5,.7,.9])
+        box(scene,railX,progress*rise+.44,lower-progress*run,.09,.89,.09,trim);
+    }
+    sign(flight.moving?'ESCALATOR UP':'STAIRS',flight.x,2.5,-11.54,0,2.55);
+  }
+  for(const y of [.04,floorHeight+.04]){
+    box(scene,59,y,-15,6,.06,3.2,0x395c68);
+    for(const z of [-25.5,-27.2]){
+      solid(58.6,y+.36,z,2.25,.68,.83,0x485964);
+      box(scene,58.6,y+.73,z,2.4,.10,.94,0x96714f);
+      box(scene,58.6,y+1.04,z-.23,.56,.44,.10,0x192832,0x274552);
+      box(scene,58.6,y+.80,z+.15,.47,.045,.18,0x303a40);
+      solid(60.5,y+.27,z,.65,.50,.67,0x4c7075);
+      box(scene,60.5,y+.58,z-.30,.65,.71,.10,0x4c7075);
+    }
+    for(const x of [54.5,65.5]){
+      solid(x,y+.32,-27.75,.61,.60,.61,0x9b7558);
+      const plant=new T.Mesh(new T.IcosahedronGeometry(.56,1),new T.MeshStandardMaterial({color:0x3e7756,roughness:.85}));
+      plant.position.set(x,y+.97,-27.75);
+      scene.add(plant);
+    }
   }
   box(scene,55,5.47,-19.7,.58,.48,.12,trim,0x214b59);
   for(const z of [-25,-14])solid(55,4.55,z,2.5,.7,1.65,0x546e75);
@@ -54,7 +106,24 @@ export function buildTower(scene,solid,body,C,box,sign){
     riding=true;
     return true;
   }
+  let beltTravel=0;
   function tick(dt,player){
+    const belt=flights[0];
+    beltTravel=(beltTravel+dt*1.15)%(run/stepCount);
+    belt.treads.forEach((tread,i)=>{
+      const distance=((i+.5)*run/stepCount+beltTravel)%run;
+      tread.position.z=lower-distance;
+      tread.position.y=distance/run*rise-.094;
+    });
+    const p=player.position;
+    const distance=lower-p.z;
+    if(Math.abs(p.x-belt.x)<width/2-.17&&distance>0.13&&distance<run-.04
+      &&Math.abs(p.y-(distance/run*rise+.49))<.29&&player.velocity.y<.8){
+      const shift=Math.min(dt*1.15,run+.06-distance);
+      p.z-=shift;
+      p.y+=shift/run*rise;
+      player.aabbNeedsUpdate=true;
+    }
     door.position.x=T.MathUtils.lerp(door.position.x,opened?62.51:60,1-Math.exp(-dt*9));
     doorBody.position.x=door.position.x;
     doorBody.aabbNeedsUpdate=true;
