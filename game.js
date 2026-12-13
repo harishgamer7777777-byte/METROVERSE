@@ -296,7 +296,6 @@ for(const [index,venue] of venues.entries()){
     box(scene,x+5,1.35,z+4,.2,.78,2,0x26374c);
   } else if(venue.kind==='police'){
     solid(x,.48,z+3.6,8,.96,1.4,0x526e8d);
-    sign('Metro Police Desk',x,2.5,z+8.17,Math.PI,9);
     for(const dx of [-6,6]){
       solid(x+dx,.32,z-1,2.1,.64,3.2,0x576e84);
       box(scene,x+dx,.84,z-1.9,2.1,.45,.42,0x576e84);
@@ -346,7 +345,7 @@ const streetLines=[
 function addLocal(x,z,index,home=null,radius=0,line){
   const model=avatar.clone(true);
   dress(model,index%looks.length);
-  model.children[0].material=material([0xbf657c,0x2d829e,0xe3b563,0x619470,0x8181af][index%5]);
+  model.children[0].material=material(home===policeStation?0x334e9a:[0xbf657c,0x2d829e,0xe3b563,0x619470,0x8181af][index%5]);
   model.scale.setScalar(.87+(index%4)*.07);
   model.visible=false;
   scene.add(model);
@@ -1076,7 +1075,7 @@ const arsenal=[
 ];
 let equipped=0,wanted=0,heat=0,cooldown=0,tagPoints=0,combatNotice='',noticeClock=0;
 const weaponMesh=new T.Group();
-weaponMesh.position.set(.44,.59,.31);
+weaponMesh.position.set(-.48,.65,.43);
 avatar.add(weaponMesh);
 const weaponBarrel=box(weaponMesh,0,0,.09,.17,.16,.48,0x4c7290);
 box(weaponMesh,0,-.11,-.02,.12,.21,.14,0x1d314c);
@@ -1144,7 +1143,7 @@ function traceShot(weapon,shift,trace){
     victim.local.downUntil=localTime+26;
     victim.local.model.visible=false;
     raiseHeat(1);
-    sayCombat('Civilian down');
+    sayCombat(victim.local.home===policeStation?'Station officer down':'Civilian down');
   }else if(victim?.unit){
     victim.unit.hp-=weapon.damage;
     if(victim.unit.hp<=0){
@@ -1159,7 +1158,7 @@ function traceShot(weapon,shift,trace){
   shotEnd.copy(shotOrigin).addScaledVector(shotDirection,impact);
   const positions=trace.line.geometry.attributes.position;
   const p=position();
-  positions.setXYZ(0,p.x+Math.cos(orbit)*.35,p.y+.95,p.z+Math.sin(orbit)*.35);
+  positions.setXYZ(0,p.x-Math.cos(orbit)*.44+Math.sin(orbit)*.43,p.y+.65,p.z+Math.sin(orbit)*.44+Math.cos(orbit)*.43);
   positions.setXYZ(1,shotEnd.x,shotEnd.y,shotEnd.z);
   positions.needsUpdate=true;
   trace.line.material.color.setHex(weapon.color);
@@ -1184,7 +1183,7 @@ function clearPatrol(){
 function placePatrol(unit,index,p){
   unit.hp=2;
   unit.venue=indoors;
-  unit.tagAt=localTime+1.6;
+  unit.tagAt=localTime+3.2;
   if(indoors){
     unit.mesh.position.set(indoors.room.x+(index-1)*1.75,.5,indoors.room.z-6);
   }else{
