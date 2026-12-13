@@ -277,6 +277,12 @@ for(const [index,venue] of venues.entries()){
   sign(venue.name,x,3,z+8.17,Math.PI,10);
   box(scene,x,.025,z-5.6,4,.05,2,0x59c9ac);
   if(venue.kind==='home'){
+    box(scene,x-5,.015,z+3,7,.04,7,venue.color);
+    box(scene,x+4,.015,z-1,7,.04,5,0x8598a2);
+    solid(x,.85,z+6.4,.35,1.7,3.6,0x627281);
+    solid(x+5,.42,z-2.4,5,.84,1.7,venue.color);
+    box(scene,x+5,.94,z-3.14,5,.55,.42,venue.color);
+    solid(x+4,.27,z-.65,2.2,.54,1.05,0x8d634b);
     solid(x-5,.34,z+3,4.4,.68,5.1,0x3c6187);
     box(scene,x-5,.72,z+4.25,4,.15,1.25,0xe2e1db);
     solid(x+5,.55,z+4,5.3,1.1,1.6,0x9c6b54);
@@ -300,6 +306,77 @@ const coop=setupCoop($,({x,z,heading,look,driving})=>{
   dress(remoteAvatar,look);
 },()=>{remoteAvatar.visible=false;});
 let indoors=null;
+const locals=[];
+const localNames=['Nila','Ravi','Isha','Dev','Tara','Vik','Sam','Zoya','Meera','Noah','Priya','Leena'];
+const homeLines=[
+  'Make yourself comfortable. Everyone’s in for the evening.',
+  'The race shuttle leaves from Circuit Gate, north of downtown.',
+  'I just got back from the metro. Harbor Station is busy today.',
+  'The apartment is a good place to catch up before your next dispatch.'
+];
+const streetLines=[
+  'Press M to find the metro, shops, and Circuit Gate.',
+  'The new circuit runs two laps. Bring your best cornering.',
+  'The people who live here usually gather inside after a trip downtown.',
+  'Meridian Bank and Lumen Jewellery are near the central intersection.'
+];
+function addLocal(x,z,index,home=null,radius=0,line){
+  const model=avatar.clone(true);
+  dress(model,index%looks.length);
+  model.children[0].material=material([0xbf657c,0x2d829e,0xe3b563,0x619470,0x8181af][index%5]);
+  model.scale.setScalar(.87+(index%4)*.07);
+  model.visible=false;
+  scene.add(model);
+  locals.push({model,x,z,home,radius,phase:index*.9,name:localNames[index%localNames.length],line});
+}
+for(const [index,block] of layout.entries()){
+  addLocal(block.x,block.z,index,null,11.65,streetLines[index%streetLines.length]);
+}
+addLocal(-4.8,10,2,null,0,streetLines[1]);
+addLocal(5.1,16,5,null,0,streetLines[0]);
+addLocal(-5.1,-11,8,null,0,streetLines[3]);
+for(const home of venues.filter(venue=>venue.kind==='home')){
+  for(const [index,[dx,dz]] of [[-5,-2],[2,-4],[4,1],[-1,3]].entries()){
+    addLocal(home.room.x+dx,home.room.z+dz,home.owner*4+index,home,0,homeLines[index]);
+  }
+}
+let localTime=0,lastTalk=0;
+function updateLocals(dt){
+  localTime+=dt;
+  const p=position();
+  for(const local of locals){
+    const {model,x,z,home,radius,phase}=local;
+    model.visible=!race&&home===indoors&&Math.abs(x-p.x)<52&&Math.abs(z-p.z)<52;
+    if(!model.visible)continue;
+    let dx=0,dz=0;
+    if(radius){
+      const t=(localTime*1.35+phase*7)%(radius*8);
+      const side=Math.floor(t/(radius*2));
+      const offset=t%(radius*2)-radius;
+      dx=[offset,radius,-offset,-radius][side];
+      dz=[-radius,offset,radius,-offset][side];
+      model.rotation.y=[Math.PI/2,0,-Math.PI/2,Math.PI][side];
+    }else{
+      model.rotation.y=Math.atan2(p.x-x,p.z-z);
+    }
+    model.position.set(x+dx,.5,z+dz);
+    for(const leg of [3,4])model.children[leg].rotation.x=radius?Math.sin(localTime*6+phase+leg*Math.PI)*.4:0;
+  }
+}
+function nearbyLocal(){
+  if(active||race)return null;
+  return locals.filter(local=>local.model.visible)
+    .find(local=>distanceTo(local.model.position.x,local.model.position.z)<3);
+}
+function talk(){
+  if(paused)return;
+  const local=nearbyLocal();
+  if(!local)return;
+  lastTalk=localTime+6;
+  $('conversation').textContent=local.name+': '+local.line;
+  $('conversation').hidden=false;
+}
+$('talk').onclick=talk;
 function availableVenue(){
   if(active)return null;
   if(indoors)return distanceTo(indoors.room.x,indoors.room.z-5.6)<3?indoors:null;
@@ -307,6 +384,8 @@ function availableVenue(){
 }
 function useVenue(){
   if(paused)return;
+  if(race){leaveRace();return;}
+  if(!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4){enterRace();return;}
   const venue=availableVenue();
   if(!venue)return;
   if(indoors){
@@ -325,7 +404,7 @@ function useVenue(){
 }
 $('venue').onclick=useVenue;
 
-function makeCar(x,z,color,heading) {
+function makeCar(x,z,color,heading,visualOnly=false) {
   const mesh=new T.Group();
   scene.add(mesh);
   box(mesh,0,.49,0,2.05,.53,3.7,color);
@@ -336,6 +415,7 @@ function makeCar(x,z,color,heading) {
     box(mesh,side*.68,.51,1.86,.45,.16,.07,0xeafaff,0x7794a4);
     box(mesh,side*.68,.51,-1.86,.45,.16,.07,0xef4b69,0x82162b);
   }
+  if(visualOnly){mesh.visible=false;return {mesh};}
   const physics=body(x,1.12,z,new C.Box(new C.Vec3(1.03,.63,1.86)),920);
   physics.linearDamping=.05;
   return {mesh,physics,heading,speed:0};
@@ -347,6 +427,105 @@ const cars=[
   makeCar(-55,-2.8,0x8ef5c6,-Math.PI/2),
   makeCar(83,46,0x9d83ef,0)
 ];
+const circuitGate={name:'Circuit Gate',x:0,z:33};
+const trackZ=235, trackX=57, trackDepth=31, raceLaps=2, raceGates=8;
+const raceCar=makeCar(trackX,trackZ-5,0x59d7ab,0);
+const rivals=[
+  {model:makeCar(0,0,0xf3a345,0,true).mesh,period:31},
+  {model:makeCar(0,0,0xe56188,0,true).mesh,period:35},
+  {model:makeCar(0,0,0x6589ed,0,true).mesh,period:39}
+];
+const trackMarker=new T.Mesh(new T.CylinderGeometry(2.9,3.8,8,24,1,true),
+  new T.MeshBasicMaterial({color:0xffce67,transparent:true,opacity:.34,side:T.DoubleSide,depthWrite:false}));
+trackMarker.visible=false;
+scene.add(trackMarker);
+let race=null,bestRace=0;
+try{bestRace=Number(localStorage.getItem('metroverse-race-best'))||0;}catch{}
+function flatRing(inner,outer,x,z,color,height){
+  const mesh=new T.Mesh(new T.RingGeometry(inner,outer,96),new T.MeshBasicMaterial({color,side:T.DoubleSide}));
+  mesh.rotation.x=-Math.PI/2;
+  mesh.scale.set(x,z,1);
+  mesh.position.set(0,height,trackZ);
+  scene.add(mesh);
+}
+solid(0,-.3,trackZ,146,.6,96,0x46765e);
+flatRing(.72,1.18,trackX,trackDepth,0x272f38,.026);
+flatRing(.72,.755,trackX,trackDepth,0xc8624e,.032);
+flatRing(1.15,1.18,trackX,trackDepth,0xe5dfcf,.032);
+for(const side of [-1,1]){
+  solid(side*71,1,trackZ,1.1,2,95,0x244853);
+  solid(0,1,trackZ+side*46.5,143,2,1.1,0x244853);
+  box(scene,side*50,1,trackZ+side*40,20,2,5,0x426379);
+  box(scene,side*50,2.14,trackZ+side*40,19,.28,6,0x789baf);
+}
+for(let i=0;i<8;i++)box(scene,43.6+i*2.8,.045,trackZ,2.8,.038,1.55,i%2?0xeeeeed:0x141922);
+sign('METROVERSE CIRCUIT',0,5,trackZ-43,0,29);
+sign('CIRCUIT GATE',0,4,37,Math.PI,10);
+box(scene,0,.045,circuitGate.z,4.6,.05,3.5,0x3f9a8a);
+function racePoint(angle){
+  return {x:Math.cos(angle)*trackX,z:trackZ+Math.sin(angle)*trackDepth};
+}
+function enterRace(){
+  active=raceCar;
+  world.removeBody(player);
+  startRace();
+}
+function startRace(){
+  race={time:-3,gates:0,finish:0,rank:0};
+  raceCar.physics.position.set(trackX,.75,trackZ-5);
+  raceCar.physics.velocity.setZero();
+  raceCar.speed=0;
+  raceCar.heading=0;
+  orbit=0;
+}
+function leaveRace(){
+  if(!race)return;
+  race=null;
+  trackMarker.visible=false;
+  for(const rival of rivals)rival.model.visible=false;
+  raceCar.physics.velocity.setZero();
+  raceCar.physics.position.set(trackX,.75,trackZ-5);
+  active=null;
+  player.position.set(circuitGate.x,.52,circuitGate.z-3);
+  player.velocity.setZero();
+  world.addBody(player);
+  orbit=0;
+}
+function updateRace(dt){
+  const {physics}=raceCar;
+  race.time+=dt;
+  const gate=racePoint((race.gates%raceGates)*Math.PI*2/raceGates);
+  trackMarker.visible=!race.finish;
+  trackMarker.position.set(gate.x,4,gate.z);
+  if(race.time>=0&&!race.finish&&distanceTo(gate.x,gate.z,physics.position)<8){
+    race.gates++;
+    if(race.gates>raceGates*raceLaps){
+      race.finish=race.time;
+      race.rank=1+rivals.filter(rival=>rival.period*raceLaps<race.finish).length;
+      if(!bestRace||race.finish<bestRace){
+        bestRace=race.finish;
+        try{localStorage.setItem('metroverse-race-best',String(bestRace));}catch{}
+      }
+    }
+  }
+  for(const [i,rival] of rivals.entries()){
+    const angle=-.19-i*.12+Math.max(0,race.time)/rival.period*Math.PI*2;
+    const p=racePoint(angle);
+    const lane=1+(i-1)*.077;
+    rival.model.visible=true;
+    rival.model.position.set(p.x*lane,0,trackZ+(p.z-trackZ)*lane);
+    rival.model.rotation.y=Math.atan2(-Math.sin(angle)*trackX,Math.cos(angle)*trackDepth);
+  }
+}
+function showRaceHud(){
+  const lap=Math.min(raceLaps,1+Math.floor(Math.max(0,race.gates-1)/raceGates));
+  $('progress').textContent='CIRCUIT · LAP '+lap+' / '+raceLaps;
+  $('objective').textContent=race.finish?'Finished · position '+race.rank+' / 4':race.time<0?'Starting in '+Math.ceil(-race.time):'Metroverse Circuit';
+  $('detail').textContent=race.finish?'Press R to race again or F to return to the city.':'Drive through the amber gates. Grass reduces grip.';
+  $('distance').textContent=race.finish?race.finish.toFixed(1)+' s':Math.max(0,race.time).toFixed(1)+' s';
+  $('route-status').textContent=bestRace?'Personal best · '+bestRace.toFixed(1)+' s':'Three AI rivals · two laps';
+  marker.visible=false;
+}
 const tasks=[
   {title:'First dispatch',detail:'Walk into the pickup beacon.',x:0,z:26},
   {title:'Cross-town courier',detail:'Drive through the beacon on East Avenue.',x:58,z:0,car:true},
@@ -379,7 +558,7 @@ function position(){return active?active.physics.position:player.position}
 function distanceTo(x,z,p=position()){return Math.hypot(x-p.x,z-p.z)}
 function nearestCar(){return cars.find(car=>distanceTo(car.physics.position.x,car.physics.position.z)<4)}
 function interact(){
-  if(paused)return;
+  if(paused||race)return;
   if(active){
     const {physics,heading}=active;
     const options=[1,-1,0].map(side=>({
@@ -404,6 +583,7 @@ function interact(){
   }
 }
 function reset(){
+  if(race){startRace();return;}
   indoors=null;
   checkpoint=0;
   remaining=0;
@@ -430,6 +610,8 @@ function setPaused(value){
   $('touch').hidden=value;
   $('action').hidden=true;
   $('venue').hidden=true;
+  $('talk').hidden=true;
+  $('conversation').hidden=true;
   $('start').textContent=started?'Resume game':'Enter city';
 }
 $('start').onclick=()=>{started=true;setPaused(false)};
@@ -456,6 +638,7 @@ window.addEventListener('keydown',event=>{
   if(event.code==='Escape'&&started)setPaused(!paused);
   if(event.code==='KeyE')interact();
   if(event.code==='KeyF')useVenue();
+  if(event.code==='KeyG')talk();
   if(event.code==='KeyC'&&!paused)cycleView();
   if(event.code==='KeyM'&&!paused)$('open-map').click();
   if(event.code==='KeyR'&&!paused)reset();
@@ -530,7 +713,8 @@ function move(dt){
   const boost=nowDown('ShiftLeft','ShiftRight','Space');
   if(active){
     const car=active;
-    car.speed=T.MathUtils.clamp(car.speed+forward*dt*14,-8,27);
+    const onGrass=race&&Math.hypot(car.physics.position.x/trackX,(car.physics.position.z-trackZ)/trackDepth)<.73;
+    car.speed=T.MathUtils.clamp(car.speed+forward*dt*14,-8,onGrass?9:27);
     car.speed*=Math.exp(-dt*(boost?8:forward ? .32 : 1.45));
     const turn=right*dt*1.85*T.MathUtils.clamp(car.speed/4,-1,1);
     car.heading-=turn;
@@ -563,6 +747,24 @@ function drawMap(){
   const mx=x=>85+(x-p.x)*scale, mz=z=>85+(z-p.z)*scale;
   minimap.fillStyle='#172635';
   minimap.fillRect(0,0,170,170);
+  if(race){
+    const drawDot=(x,z,r,color)=>{
+      minimap.fillStyle=color;
+      minimap.beginPath();
+      minimap.arc(85+x,85+z-trackZ,r,0,Math.PI*2);
+      minimap.fill();
+    };
+    minimap.beginPath();
+    minimap.strokeStyle='#718291';
+    minimap.lineWidth=17;
+    minimap.ellipse(85,85,trackX,trackDepth,0,0,Math.PI*2);
+    minimap.stroke();
+    const gate=racePoint((race.gates%raceGates)*Math.PI*2/raceGates);
+    drawDot(gate.x,gate.z,4,'#ffd475');
+    for(const rival of rivals)drawDot(rival.model.position.x,rival.model.position.z,3,'#ed9b72');
+    drawDot(p.x,p.z,4,'#78ffdc');
+    return;
+  }
   if(indoors){minimap.fillStyle='#b2ffdf';minimap.font='13px system-ui';minimap.textAlign='center';minimap.fillText(indoors.name,85,85,125);return;}
   for(const road of roads){
     minimap.fillStyle='#31475a';
@@ -601,6 +803,7 @@ function drawMap(){
 const locations=[
   ...venues.filter(venue=>venue.owner===0),
   ...venues.filter(venue=>venue.owner!==0),
+  circuitGate,
   {name:'Downtown Spawn',x:0,z:10},
   {name:'North Riverside',x:80,z:-80},
   {name:'East Avenue',x:58,z:0},
@@ -677,13 +880,15 @@ function frame(time){
   const dt=Math.min(.05,(time-last)/1000);
   last=time;
   if(!paused&&!mapDialog.open){
-    if(checkpoint){
+    if(checkpoint&&!race){
       remaining=Math.max(0,remaining-dt);
       if(!remaining){checkpoint=0;retry=true;}
     }
-    move(dt);
+    if(!race||race.time>=0)move(dt);
+    if(race)updateRace(dt);
     hour=(hour+dt/14)%24;
   }
+  updateLocals(paused||mapDialog.open?0:dt);
   const p=position();
   const daylight=T.MathUtils.smoothstep(Math.sin((hour-6)*Math.PI/12),-.25,.27);
   scene.background=sky.copy(nightSky).lerp(daySky,daylight);
@@ -694,7 +899,7 @@ function frame(time){
   avatar.visible=!active&&(view!==3||paused);
   avatar.position.set(player.position.x,player.position.y,player.position.z);
   avatar.rotation.y=facing;
-  for(const car of cars){
+  for(const car of [...cars,raceCar]){
     car.mesh.visible=car!==active||view!==3;
     car.mesh.position.set(car.physics.position.x,0,car.physics.position.z);
     car.mesh.rotation.y=car.heading;
@@ -721,19 +926,24 @@ function frame(time){
   camera.lookAt(focus);
   if(time>=nextHud){
     nextHud=time+85;
-    updateMissions();
+    if(race)showRaceHud();else updateMissions();
     const nearby=!active&&nearestCar();
-    $('mode').textContent=active?'DRIVING':'ON FOOT';
+    $('mode').textContent=race?'RACING':active?'DRIVING':'ON FOOT';
     $('speed').textContent=active?Math.round(Math.abs(active.speed)*3.6)+' km/h':'';
-    $('action').hidden=paused||(!active&&!nearby);
+    $('action').hidden=paused||Boolean(race)||(!active&&!nearby);
     $('action').textContent=active?'Exit car · E':'Enter car · E';
     $('boost').textContent=active?'Brake':'Sprint';
     $('clock').textContent=String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0');
     const venue=availableVenue();
-    $('venue').hidden=paused||!venue;
-    $('venue').textContent=venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
+    const atGate=!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4;
+    $('venue').hidden=paused||!(venue||atGate||race);
+    $('venue').textContent=race?'Return to city · F':atGate?'Enter circuit · F':venue?(indoors?'Exit · F':venue.kind==='metro'?'Ride metro · F':'Enter '+venue.name+' · F'):'';
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
-    $('waypoint-status').hidden=!waypoint||Boolean(indoors);
+    const local=nearbyLocal();
+    $('talk').hidden=paused||!local;
+    $('talk').textContent=local?'Talk to '+local.name+' · G':'';
+    $('conversation').hidden=paused||localTime>=lastTalk;
+    $('waypoint-status').hidden=!waypoint||Boolean(indoors)||Boolean(race);
     $('waypoint-status').textContent=waypoint?waypoint.name+' · '+Math.round(distanceTo(waypoint.x,waypoint.z))+' m':'';
     drawMap();
   }

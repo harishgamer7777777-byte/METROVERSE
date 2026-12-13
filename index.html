@@ -11,6 +11,7 @@
 <div id="status"><span id="mode">ON FOOT</span><b id="speed"></b></div>
 <button id="action" hidden>Enter car</button>
 <button id="venue" hidden></button>
+<button id="talk" hidden></button><p id="conversation" role="status" hidden></p>
 <button id="pause" aria-label="Pause game" hidden>Ⅱ</button>
 <div id="touch" hidden><div class="pad"><button data-key="KeyW" aria-label="Forward">▲</button><div><button data-key="KeyA" aria-label="Left">◀</button><button data-key="KeyS" aria-label="Back">▼</button><button data-key="KeyD" aria-label="Right">▶</button></div></div><button id="boost" data-key="ShiftLeft">Sprint</button></div>
 <div id="overlay"><div class="card">
@@ -18,7 +19,7 @@
 <p id="intro">Explore the city on foot or get behind the wheel. Follow amber beacons through six missions, from a first dispatch to timed routes across the city.</p>
 <div class="character-row"><canvas id="portrait" width="80" height="80" role="img" aria-label="Character portrait"></canvas><div><label class="character">Character <select id="character"><option value="0">Ari · Courier</option><option value="1">Maya · Engineer</option><option value="2">Kai · Driver</option></select></label><p id="home-preview"></p></div></div>
 <button id="start" disabled>Loading city…</button>
-<button id="online">Multiplayer</button><p class="keys"><kbd>WASD</kbd> Move / drive <kbd>E</kbd> Enter / exit <kbd>Shift</kbd> Sprint / brake<br>Drag to look · <kbd>Esc</kbd> Pause · <kbd>R</kbd> Reset position · <kbd>F</kbd> Use venue<br><kbd>M</kbd> City map · <kbd>C</kbd> Camera views<br>Touch devices use on-screen controls.</p>
+<button id="online">Multiplayer</button><p class="keys"><kbd>WASD</kbd> Move / drive <kbd>E</kbd> Enter / exit <kbd>Shift</kbd> Sprint / brake<br>Drag to look · <kbd>Esc</kbd> Pause · <kbd>R</kbd> Reset position · <kbd>F</kbd> Use venue · <kbd>G</kbd> Talk<br><kbd>M</kbd> City map · <kbd>C</kbd> Camera views<br>Touch devices use on-screen controls.</p>
 </div></div>
 <dialog id="city-map"><form method="dialog"><button class="close" aria-label="Close city map">×</button></form><h2>City map</h2><p id="map-hint">Choose a destination to mark it in mint on your minimap.</p><canvas id="overview" width="360" height="360" role="img" aria-label="City map with numbered locations, player and route markers"></canvas><div id="map-locations"></div><button id="clear-waypoint" type="button">Clear waypoint</button></dialog>
 <dialog id="room"><form method="dialog"><button class="close" aria-label="Close multiplayer">×</button></form><h2>Two-player free roam</h2><p>Host a session and send your invite to a friend. Ask them to return their reply code, then paste it here and connect.</p><div class="room-buttons"><button id="host">Create invite</button><button id="join">Reply to invite</button><button id="connect">Connect reply</button></div><label>Paste invite or reply<textarea id="room-input" rows="3" spellcheck="false"></textarea></label><label>Your share code<textarea id="room-output" rows="3" readonly></textarea></label><button id="copy">Copy share code</button><p id="room-status" role="status">A direct connection may be blocked by some networks.</p></dialog>
