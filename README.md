@@ -94,6 +94,10 @@ Signal phases alternate by direction and include a pedestrian window. Ten AI car
 
 Drive north out of downtown on the central road. The connected district contains the Velocity Straight with a browser-saved speed trap, a marked Skid Circle, and two physics ramps in Launch Alley. All four locations appear on the map.
 
+## Save tools
+
+Open Save tools on the pause screen to generate a portable backup or review an import. Import applies only fields in the supplied HPX save, then reloads the game. Use it to carry persistent progress between compatible HPX builds and browser addresses.
+
 ## Development checklist
 
 Complete denotes a playable baseline for the named subsystem. Partial denotes an implemented subset of the full design brief.

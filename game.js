@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { exportSave, reviewSave, importSave } from './saves.js';
 import { proving, provingLocations, inProving, buildProving } from './proving-ground.js';
 import { phaseAt, signalAhead, buildSignals } from './traffic-signals.js';
 import { buildHome, housePin, bay } from './home.js';
@@ -862,6 +863,10 @@ function interact(){
 function reset(){
   tower.reset();
   cancelTransfer();
+  keys.clear();
+  pointerKeys.clear();
+  jumpQueued=false;
+  trapApproach=null;
   if(race){startRace();return;}
   indoors=null;
   checkpoint=0;
@@ -874,6 +879,9 @@ function reset(){
     car.physics.velocity.setZero();
     car.speed=0;
     car.heading=car.homeHeading??0;
+    car.physics.quaternion.setFromEuler(0,car.heading,0);
+    car.physics.angularVelocity.setZero();
+    car.physics.aabbNeedsUpdate=true;
     car.condition=100;
     car.impact=0;
     active=null;
@@ -881,6 +889,8 @@ function reset(){
   }
   player.position.set(0,.52,10);
   player.velocity.setZero();
+  player.aabbNeedsUpdate=true;
+  world.broadphase.dirty=true;
   orbit=0;
 }
 function setPaused(value){
@@ -915,7 +925,7 @@ $('open-map').onclick=()=>{
   mapDialog.showModal();
 };
 window.addEventListener('keydown',event=>{
-  if(mapDialog.open||$('room').open||jobMenu.open||puzzle.open||garage.open||phone.open||activities.open)return;
+  if(mapDialog.open||$('room').open||jobMenu.open||puzzle.open||garage.open||phone.open||activities.open||saveDialog.open)return;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code)&&!paused)event.preventDefault();
   keys.add(event.code);
   if(event.repeat)return;
@@ -1833,7 +1843,7 @@ function recordSighting(animal){
   $('conversation').textContent='Logged '+name+' · '+info;
   $('conversation').hidden=false;
 }
-const phone=$('phone'),activities=$('activities');
+const phone=$('phone'),activities=$('activities'),saveDialog=$('save-dialog');
 const partners=[{x:2,z:10,venue:null},{x:-2,z:10,venue:null}];
 const companion=avatar.clone(true);
 companion.visible=false;
@@ -1957,6 +1967,46 @@ function updateTeam(dt){
   if(saveClock>=20){saveClock=0;saveCampaign();}
 }
 window.addEventListener('pagehide',saveCampaign);
+let reviewedSave=null;
+$('save-tools').onclick=()=>{
+  reviewedSave=null;
+  $('save-code').value='';
+  $('save-status').textContent='';
+  $('save-apply').hidden=true;
+  saveDialog.showModal();
+};
+$('save-code').oninput=()=>{
+  reviewedSave=null;
+  $('save-apply').hidden=true;
+};
+$('save-export').onclick=()=>{
+  try{
+    saveCampaign();
+    $('save-code').value=exportSave(localStorage);
+    $('save-code').select();
+    $('save-status').textContent='Backup ready to copy.';
+    reviewedSave=null;
+    $('save-apply').hidden=true;
+  }catch{$('save-status').textContent='Browser storage is unavailable.';}
+};
+$('save-review').onclick=()=>{
+  try{
+    reviewedSave=reviewSave($('save-code').value);
+    $('save-status').textContent='Valid backup. '+reviewedSave.length+' fields can be applied to this browser.';
+  }catch(error){
+    reviewedSave=null;
+    $('save-status').textContent=error.message;
+  }
+  $('save-apply').hidden=!reviewedSave;
+};
+$('save-apply').onclick=()=>{
+  if(!reviewedSave)return;
+  try{
+    importSave(localStorage,reviewedSave);
+    window.removeEventListener('pagehide',saveCampaign);
+    location.reload();
+  }catch{$('save-status').textContent='Import could not be saved.';}
+};
 const forecast=['Fog','Clear','Overcast','Rain'];
 function weather(){return forecast[Math.floor(hour/6)%forecast.length];}
 function openPhone(){
@@ -2112,7 +2162,7 @@ function tickSpeedTrap(){
     return;
   }
   const z=position().z;
-  if(trapApproach!==null&&(trapApproach+338)*(z+338)<=0&&Math.abs(trapApproach-z)>.02){
+  if(trapApproach!==null&&(trapApproach<-338&&z>=-338||trapApproach>-338&&z<=-338)){
     const kmh=Math.round(Math.abs(active.speed)*3.6);
     if(kmh>trapRecord){
       trapRecord=kmh;
@@ -2144,7 +2194,7 @@ let nextHud=0;
 function frame(time){
   const dt=Math.min(.05,(time-last)/1000);
   last=time;
-  const playing=!paused&&!mapDialog.open&&!jobMenu.open&&!puzzle.open&&!garage.open&&!phone.open&&!activities.open;
+  const playing=!paused&&!mapDialog.open&&!jobMenu.open&&!puzzle.open&&!garage.open&&!phone.open&&!activities.open&&!$('room').open&&!saveDialog.open;
   if(playing){
     airNotice=Math.max(0,airNotice-dt);
     if(checkpoint&&!race&&!job){
