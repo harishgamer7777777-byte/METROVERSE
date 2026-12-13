@@ -506,6 +506,7 @@ function tickVenueDoors(dt){
 function useVenue(){
   if(paused)return;
   if(tower.riding())return;
+  if(useFoundry())return;
   const homeAction=homePrompt();
   if(homeAction){performHomeAction(homeAction);return;}
   if(jobAction()){performJobAction();return;}
@@ -624,6 +625,8 @@ const models=[
   {name:'Strada Veloce',desc:'Italian-style road supercar with quick turn-in',variant:'strada',color:0xd23146,top:41,accel:21},
   {name:'Circuit GP',desc:'Full-fairing race bike tuned for fast sweepers',variant:'circuit',color:0x2f77e7,top:43,accel:24,bike:true},
   {name:'Apex Rally 450',desc:'Tall enduro bike with quick low-speed steering',variant:'rally',color:0xf87922,top:31,accel:20,bike:true},
+  {name:'Foundry Service Van',desc:'Utility van with slower acceleration',variant:'van',color:0xe1ab4c,top:22,accel:10},
+  {name:'Ridge Rescue Pickup',desc:'Quick-response utility truck',variant:'pickup',color:0xe84b3e,top:29,accel:16},
   {name:'Trail Dirt Bike',desc:'Stunt motorcycle',variant:'dirt',color:0xffa73f,top:28,accel:17,bike:true}
 ];
 const cars=[
@@ -685,7 +688,9 @@ cars.push(ambulance);
 const sea=buildCoast(scene,solid,body,C,sign);
 buildProving(scene,solid,body,C,box,sign);
 const motorPark={name:'Foundry Motor Park',x:32,z:-186};
-const motorRoads=[[29,-183,58,11],[58,-207,11,48],[29,-231,58,11]];
+const foundryService={name:'Foundry Service Bay',x:79,z:-215};
+const foundryGates=[[12,-183],[55,-183],[58,-207],[55,-231],[10,-231],[0,-207],[0,-183]];
+const motorRoads=[[29,-183,58,11],[58,-207,11,48],[29,-231,58,11],[68.5,-215,21,8]];
 for(const [x,z,w,d] of motorRoads)box(scene,x,.049,z,w,.025,d,0x3d464c);
 for(const z of [-183,-231]){
   for(let x=11;x<52;x+=6)box(scene,x,.070,z,2.6,.014,.12,0xe9c575);
@@ -698,6 +703,57 @@ for(const [x,z] of [[25,-201],[25,-217],[80,-204]]){
   box(scene,x,4.1,z+4.6,11,.24,.18,0xf18d43,0x61401e);
 }
 sign('FOUNDRY MOTOR PARK',32,3.4,-193,0,11);
+box(scene,79,.07,-215,15,.12,10,0x50616b);
+for(const x of [73,85])box(scene,x,.14,-215,.16,.025,9,0xe3ae51);
+sign('SERVICE BAY',79,3,-209,Math.PI,9);
+const foundryBeacon=box(scene,0,.15,0,2,.22,2,0xe9ae54,0xe9ae54);
+foundryBeacon.visible=false;
+let foundryTrial=null,foundryBest=0;
+try{foundryBest=Number(localStorage.getItem('hpx-foundry-lap'))||0;}catch{}
+function foundryAction(){
+  if(!active||active.boat||race)return '';
+  if(foundryTrial)return 'Cancel Foundry lap · F';
+  if(distanceTo(foundryService.x,foundryService.z)<5)return 'Repair vehicle · F';
+  if(distanceTo(...foundryGates[0])<5)return 'Start Foundry time trial · F';
+  return '';
+}
+function useFoundry(){
+  if(!foundryAction())return false;
+  if(foundryTrial){foundryTrial=null;foundryBeacon.visible=false;return true;}
+  if(distanceTo(foundryService.x,foundryService.z)<5){
+    if(Math.abs(active.speed)>1.4){sayCombat('Stop in the service bay first');return true;}
+    active.condition=100;
+    sayCombat('Vehicle fully repaired');
+    return true;
+  }
+  foundryTrial={vehicle:active,gate:1,time:0};
+  sayCombat('Foundry time trial started');
+  return true;
+}
+function tickFoundry(dt){
+  if(!foundryTrial)return;
+  if(active!==foundryTrial.vehicle||race||!inProving(position().x,position().z)){
+    foundryTrial=null;foundryBeacon.visible=false;return;
+  }
+  const trial=foundryTrial;
+  trial.time+=dt;
+  const gate=foundryGates[trial.gate%foundryGates.length];
+  foundryBeacon.position.set(gate[0],.18,gate[1]);
+  foundryBeacon.visible=true;
+  if(distanceTo(...gate)>=4.8)return;
+  trial.gate++;
+  if(trial.gate<=foundryGates.length){
+    sayCombat('Foundry split '+(trial.gate-1)+' · '+trial.time.toFixed(2)+' s');
+    return;
+  }
+  if(!foundryBest||trial.time<foundryBest){
+    foundryBest=trial.time;
+    try{localStorage.setItem('hpx-foundry-lap',String(foundryBest));}catch{}
+  }
+  sayCombat('Lap '+trial.time.toFixed(2)+' s · Best '+foundryBest.toFixed(2)+' s');
+  foundryTrial=null;
+  foundryBeacon.visible=false;
+}
 const safari=createForest(scene,solid,body,C,sign,obstacles);
 for(const boat of sea.boats){
   boat.rider=avatar.clone(true);
@@ -949,6 +1005,8 @@ function interact(){
 }
 function reset(){
   tower.reset();
+  foundryTrial=null;
+  foundryBeacon.visible=false;
   cancelTransfer();
   keys.clear();
   pointerKeys.clear();
@@ -1280,6 +1338,7 @@ const locations=[
   ...forestLocations,
   ...provingLocations,
   motorPark,
+  foundryService,
   towerLocation,
   housePin,
   {name:'Downtown Spawn',x:0,z:10},
@@ -2303,6 +2362,7 @@ function frame(time){
     else if(!tower.riding()&&(!race||race.time>=0))move(dt);
     if(race)updateRace(dt);else updateJob(dt);
     tickSpeedTrap();
+    tickFoundry(dt);
     updatePatrol(dt);
     hour=(hour+dt/14)%24;
   }
@@ -2460,8 +2520,9 @@ function frame(time){
     $('team-tools').hidden=paused||Boolean(active);
     $('hold-partner').textContent=following?'Hold · Y':'Follow · Y';
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
-    $('venue').hidden=paused||!(venue?.kind==='metro'||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
-    $('venue').textContent=homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?'Activities · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?.kind==='metro'?'Ride metro · F':'';
+    const foundry=foundryAction();
+    $('venue').hidden=paused||!(foundry||venue?.kind==='metro'||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
+    $('venue').textContent=foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?'Activities · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?.kind==='metro'?'Ride metro · F':'');
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     const local=nearbyLocal();
     $('talk').hidden=paused||(!local&&!partnerNearby())||Boolean(active);
