@@ -765,7 +765,7 @@ function reset(){
     else car.physics.position.set(3,1.12,10);
     car.physics.velocity.setZero();
     car.speed=0;
-    car.heading=0;
+    car.heading=car.homeHeading??0;
     car.condition=100;
     car.impact=0;
     active=null;
