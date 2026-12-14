@@ -751,7 +751,7 @@ function useVenue(){
   const homeAction=homePrompt();
   if(homeAction){performHomeAction(homeAction);return;}
   if(jobAction()){performJobAction();return;}
-  if(useDive()||useGolf()||useLeisure())return;
+  if(collectPostcard()||useDive()||useGolf()||useLeisure())return;
   if(!active&&tower.request(position()))return;
   const sighting=safariSpot();
   if(sighting){recordSighting(sighting);return;}
@@ -1690,6 +1690,10 @@ const mapDialog=$('city-map');
 $('open-map').onclick=()=>{
   keys.clear();
   pointerKeys.clear();
+  for(const [index,button] of [...destinations.children].entries()){
+    const place=locations[index];
+    button.textContent=place.name+' · '+Math.round(distanceTo(place.x,place.z))+' m';
+  }
   drawOverview();
   mapDialog.showModal();
 };
@@ -2133,7 +2137,42 @@ function tickGolf(dt){
   }
 }
 const updateWildlife=createWildlife(scene,parkHabitat);
+const postcards=[
+  {id:'cedar',name:'Cedar Market Postcard',x:marketPin.x,z:marketPin.z+8},
+  {id:'tower',name:'Harborline Postcard',x:towerLocation.x,z:towerLocation.z},
+  {id:'sable',name:'Sable Beach Postcard',x:-239,z:66},
+  {id:'marina',name:'Marina Postcard',x:-263,z:80},
+  {id:'fernwild',name:'Fernwild Postcard',x:590,z:-80},
+  {id:'westfield',name:'Westfield Postcard',x:terminalX,z:-182},
+  {id:'northline',name:'Northline Postcard',x:worksGate.x,z:worksGate.z},
+  {id:'foundry',name:'Foundry Postcard',x:motorPark.x,z:motorPark.z}
+];
+for(const postcard of postcards){
+  const marker=new T.Group();
+  marker.position.set(postcard.x,.86,postcard.z);
+  scene.add(marker);
+  box(marker,0,0,0,.55,.35,.065,0xffd28a,0x8f602a);
+  box(marker,0,.035,.036,.40,.17,.009,0x588988);
+  postcard.marker=marker;
+}
+function nearbyPostcard(){
+  if(active||indoors||race||metroRider||busRider||bout)return null;
+  return postcards.find(card=>card.marker.visible&&distanceTo(card.x,card.z)<2.1);
+}
+function collectPostcard(){
+  const card=nearbyPostcard();
+  if(!card)return false;
+  campaign.postcards.push(card.id);
+  card.marker.visible=false;
+  campaign.credits+=5;
+  const complete=campaign.postcards.length===postcards.length;
+  if(complete)campaign.credits+=25;
+  saveCampaign();
+  sayCombat(complete?'Postcard collection complete · +30 credits':card.name+' collected · +5 credits');
+  return true;
+}
 const locations=[
+  ...postcards,
   ...venues.filter(venue=>venue.owner===0),
   ...venues.filter(venue=>venue.owner!==0),
   circuitGate,
@@ -2985,6 +3024,7 @@ $('garage-search').addEventListener('keydown',event=>{
   if(event.key!=='Enter'||event.target.value.trim().toLowerCase()!=='hash')return;
   event.preventDefault();
   garageOverride=true;
+  garageCategory.value='all';
   event.target.value='';
   $('garage-status').textContent=garageBalance();
   filterGarage();
@@ -3092,11 +3132,13 @@ companion.children.at(-1).visible=false;
 scene.add(companion);
 let lead=Number($('character').value)||0,following=true,teamNotice='',teamNoticeTime=0;
 const initialProfile=()=>({energy:100,hygiene:100,fitness:0,shirt:null});
-const campaign={vehicleKits:[],ownedVehicles:[],bond:28,credits:120,memory:'',profiles:[initialProfile(),initialProfile(),initialProfile()]};
+const campaign={postcards:[],vehicleKits:[],ownedVehicles:[],bond:28,credits:120,memory:'',profiles:[initialProfile(),initialProfile(),initialProfile()]};
 try{
   const saved=JSON.parse(localStorage.getItem('metroverse-campaign'));
   if(saved){
     campaign.renovated=saved.renovated===true;
+    campaign.postcards=Array.isArray(saved.postcards)?postcards.filter(card=>saved.postcards.includes(card.id)).map(card=>card.id):[];
+    for(const card of postcards)card.marker.visible=!campaign.postcards.includes(card.id);
     campaign.wreckLogged=saved.wreckLogged===true;
     diveMarker.visible=!campaign.wreckLogged;
     campaign.golfBest=Math.max(0,Number(saved.golfBest)||0);
@@ -3305,8 +3347,33 @@ function tickRadio(dt){
   osc.stop(time+track.tempo+.02);
   radioDelay=track.tempo;
 }
+const progressJournal=document.createElement('details');
+const journalTitle=document.createElement('summary');
+journalTitle.textContent='Progress journal';
+const journalList=document.createElement('ul');
+progressJournal.append(journalTitle,journalList);
+$('phone-money').after(progressJournal);
+function refreshJournal(){
+  const rows=[
+    'Jobs completed: '+Object.keys(jobNames).filter(jobCleared).length+' / '+Object.keys(jobNames).length,
+    'Vehicle models unlocked: '+(campaign.ownedVehicles.length+1)+' / '+models.length,
+    'Postcards collected: '+campaign.postcards.length+' / '+postcards.length,
+    'Dinosaur sightings: '+recorded.size+' / '+safariSpecies.length,
+    'Wreck survey: '+(campaign.wreckLogged?'complete':'available at Sable Wreck Dive'),
+    'Mini-golf best: '+(campaign.golfBest?campaign.golfBest+' strokes':'no score'),
+    'Basketball: '+(campaign.basketsMade??0)+' baskets',
+    'Fishing: '+(campaign.fishCaught??0)+' catches'
+  ];
+  journalList.replaceChildren();
+  for(const row of rows){
+    const item=document.createElement('li');
+    item.textContent=row;
+    journalList.append(item);
+  }
+}
 function openPhone(){
   if(paused||phone.open)return;
+  refreshJournal();
   keys.clear();
   pointerKeys.clear();
   const next=Math.floor(hour/6)+1;
@@ -3455,12 +3522,25 @@ function openActivities(){
   }
   activities.showModal();
 }
+const garageCategory=document.createElement('select');
+garageCategory.setAttribute('aria-label','Filter vehicle type');
+for(const [value,label] of [['all','All vehicle types'],['road','Cars and trucks'],['bike','Bikes and scooters'],['aircraft','Aircraft'],['owned','Unlocked vehicles']]){
+  const option=document.createElement('option');
+  option.value=value;
+  option.textContent=label;
+  garageCategory.append(option);
+}
+$('garage-search').after(garageCategory);
+garageCategory.onchange=filterGarage;
 function filterGarage(){
   const query=$('garage-search').value.trim().toLowerCase();
   for(const [index,button] of [...$('garage-options').children].entries()){
     const model=models[index];
     button.firstChild.textContent=model.name+(garageAccess(model)?' · Spawn':' · Unlock '+garagePrice(model)+' credits');
-    button.hidden=!button.textContent.toLowerCase().includes(query);
+    const type=garageCategory.value;
+    const matches=type==='all'||(type==='road'&&!model.bike&&!model.aircraft)||
+      (type==='bike'&&model.bike)||(type==='aircraft'&&model.aircraft)||(type==='owned'&&garageAccess(model));
+    button.hidden=!matches||!button.textContent.toLowerCase().includes(query);
   }
 }
 $('garage-search').oninput=filterGarage;
@@ -3921,7 +4001,8 @@ function frame(time){
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
     const foundry=foundryAction();
     const bus=metroPrompt()||busPrompt();
-    const outdoorActivity=divePrompt()||golfPrompt()||leisurePrompt();
+    const postcard=nearbyPostcard();
+    const outdoorActivity=postcard?'Collect postcard · F':divePrompt()||golfPrompt()||leisurePrompt();
     $('venue').hidden=paused||!(outdoorActivity||bus||bout||foundry||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
     $('venue').textContent=(jobPrompt?'':outdoorActivity)||bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':''));
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
