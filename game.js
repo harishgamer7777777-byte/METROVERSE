@@ -930,6 +930,12 @@ function useVenue(){
   const homeAction=homePrompt();
   if(homeAction){performHomeAction(homeAction);return;}
   if(jobAction()){performJobAction();return;}
+  if(atWillowBed()){
+    profile().energy=100;
+    saveCampaign();
+    sayCombat('Rested at Willowbend · Progress saved');
+    return;
+  }
   if(collectCastleTreasure()||petStreetDog()||collectPostcard()||useDive()||useGolf()||useLeisure())return;
   if(!active&&tower.request(position()))return;
   const sighting=safariSpot();
@@ -1828,6 +1834,128 @@ function tickFoundry(dt){
   foundryBeacon.visible=false;
 }
 const safari=createForest(scene,solid,body,C,sign,obstacles);
+const willowBounds={left:495,right:746,north:-33,south:122};
+const inWillow=(x,z)=>x>=willowBounds.left&&x<=willowBounds.right&&z>=willowBounds.north&&z<=willowBounds.south;
+const willowGate={name:'Willowbend Forest Road',x:563,z:-34};
+const willowHome={name:'Willowbend Split-Wing House',x:617.3,z:14.8};
+const willowSquare={name:'Willowbend Crescent',x:683,z:58};
+solid(620.5,-.32,44.5,251,.64,155,0x6a8063);
+for(const x of [496,745])solid(x,.55,44.5,.65,1.1,155,0x53685d);
+solid(620.5,.55,121.6,250,1.1,.45,0x53685d);
+for(const [x,width] of [[523.5,57],[660.75,168.5]])solid(x,.55,-32.7,width,1.1,.45,0x53685d);
+function willowRoad(points,closed,width){
+  const curve=new T.CatmullRomCurve3(points.map(([x,z])=>new T.Vector3(x,.041,z)),closed,'centripetal');
+  const samples=curve.getSpacedPoints(Math.ceil(curve.getLength()/2.2));
+  const vertices=[],triangles=[];
+  for(let i=0;i<samples.length;i++){
+    const p=samples[i];
+    const tangent=curve.getTangentAt(i/(samples.length-1));
+    for(const side of [-1,1])vertices.push(p.x+tangent.z*width*.5*side,p.y,p.z-tangent.x*width*.5*side);
+    if(i){const j=i*2;triangles.push(j-2,j-1,j,j-1,j+1,j);}
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geometry.setIndex(triangles);
+  geometry.computeVertexNormals();
+  const street=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0x48525a,roughness:.89,side:T.DoubleSide}));
+  scene.add(street);
+  for(let i=3;i<samples.length-1;i+=4){
+    const p=samples[i],next=samples[i+1];
+    const dash=box(scene,p.x,.069,p.z,.13,.018,2.1,0xe4ce95);
+    dash.rotation.y=Math.atan2(next.x-p.x,next.z-p.z);
+  }
+  return samples;
+}
+const willowApproach=willowRoad([[563,-80],[563,-34],[564,-13],[548,13]],false,11);
+const willowLoop=willowRoad([[548,13],[578,-2],[645,1],[697,21],[712,65],[677,97],[613,101],[557,82],[522,47]],true,12);
+const willowBranch=willowRoad([[697,21],[724,12],[715,-10]],false,8.2);
+const willowRoutes=[willowApproach,willowLoop,willowBranch];
+function willowPaved(x,z){
+  return willowRoutes.some(route=>route.some(mark=>Math.hypot(mark.x-x,mark.z-z)<6.35));
+}
+sign('WILLOWBEND',559,3.1,-39,0,8);
+const willowLots=[
+  {x:543,z:29,w:11,d:15,h:5,c:0xb3957b,wing:1},
+  {x:579,z:22,w:15,d:11,h:8,c:0x789498,wing:-1},
+  {x:655,z:24,w:12,d:16,h:6,c:0xbab299,wing:1},
+  {x:685,z:43,w:13,d:8,h:5,c:0x9a7f78,wing:-1},
+  {x:685,z:75,w:10,d:12,h:9,c:0x7f8eab,wing:1},
+  {x:650,z:77,w:14,d:10,h:5,c:0xa49877,wing:-1},
+  {x:602,z:77,w:13,d:13,h:7,c:0x8b9e91,wing:-1},
+  {x:555,z:56,w:17,d:10,h:5,c:0xba9a82,wing:1},
+  {x:701,z:-16,w:10,d:8,h:6,c:0x849da1,wing:-1}
+];
+for(const lot of willowLots){
+  const {x,z,w,d,h,c,wing}=lot;
+  solid(x,h/2,z,w,h,d,c);
+  solid(x+wing*(w*.46),h*.23,z+d*.38,w*.61,h*.46,d*.61,c);
+  box(scene,x,h+.22,z,w+.6,.44,d+.52,0x4a5e63);
+  box(scene,x+wing*w*.46,h*.46+.19,z+d*.38,w*.66,.36,d*.66,0x687e79);
+  for(const dx of [-w*.28,w*.10,w*.33]){
+    box(scene,x+dx,h*.69,z+d/2+.012,1.37,1.22,.056,0x759caa);
+  }
+  box(scene,x-w*.25,1.26,z+d/2+.08,1.49,2.52,.14,0x45565c);
+  solid(x-w*.42,.28,z+d*.87,1,.56,1,0x8b795f);
+  const crown=new T.Mesh(new T.IcosahedronGeometry(1.03,1),material(0x537a52));
+  crown.position.set(x-w*.42,1.08,z+d*.87);
+  scene.add(crown);
+}
+solid(619,1.45,34,18,2.9,.32,0x9da895);
+solid(610,1.45,25,.31,2.9,18,0x9da895);
+solid(628,1.45,29.75,.31,2.9,8.5,0x9da895);
+solid(613.07,1.45,16,6.15,2.9,.32,0x9da895);
+solid(623.23,1.45,16,9.55,2.9,.32,0x9da895);
+solid(617.3,2.72,16,2.3,.36,.32,0x9da895);
+solid(632.2,1.45,19.8,8.4,2.9,.33,0x83958e);
+solid(632.2,1.45,25.5,8.4,2.9,.33,0x83958e);
+solid(636.25,1.45,22.65,.30,2.9,5.7,0x83958e);
+const splitRoofA=box(scene,619,3.07,25,18.6,.32,18.6,0x537578);
+const splitRoofB=box(scene,632,3.65,22.65,8.9,.32,6.35,0x6b7565);
+box(scene,621,.022,24,21.5,.035,14.5,0xa4aa99);
+solid(613.5,.35,30.5,4,.70,1.29,0x566b70);
+box(scene,613.5,.89,31.08,3.85,.42,.25,0x566b70);
+solid(619,.32,27,3.12,.64,1.31,0x87715b);
+solid(625.6,.47,30.8,3.1,.94,1.6,0x6c8277);
+box(scene,625.6,1.02,30.8,3.25,.14,1.72,0xbdbaa4);
+solid(632.8,.37,23.5,3.55,.74,2.61,0x666f84);
+box(scene,632.8,.82,24.25,2.55,.18,.73,0xd8d8cb);
+box(scene,620.8,.07,11.0,5.2,.10,9.6,0x968c76);
+sign('SPLIT-WING HOUSE',617.8,3.35,15.76,Math.PI,9);
+const willowDoorMesh=box(scene,617.3,1.26,16,2.3,2.52,.17,0x435f61);
+const willowDoorBody=body(617.3,1.26,16,new C.Box(new C.Vec3(1.15,1.26,.085)));
+let willowDoorOpen=false;
+function atWillowDoor(){
+  return !active&&!indoors&&distanceTo(617.3,16)<2.05;
+}
+function toggleWillowDoor(){
+  if(willowDoorOpen&&Math.abs(player.position.z-16)<.56)return;
+  willowDoorOpen=!willowDoorOpen;
+}
+function tickWillow(dt,p){
+  willowDoorMesh.position.x=T.MathUtils.lerp(willowDoorMesh.position.x,willowDoorOpen?614.90:617.3,1-Math.exp(-dt*9));
+  willowDoorBody.position.x=willowDoorMesh.position.x;
+  willowDoorBody.aabbNeedsUpdate=true;
+  const inside=p.x>610&&p.x<636.2&&p.z>16&&p.z<34&&p.y<3.4;
+  splitRoofA.visible=splitRoofB.visible=!inside;
+}
+const willowPark={x:673,z:60};
+for(const [x,z] of [[665,57],[676,66],[673,52],[683,61],[667,68]]){
+  solid(x,.79,z,.23,1.58,.23,0x6c5f49);
+  const tree=new T.Mesh(new T.IcosahedronGeometry(1.47,1),material(0x537953));
+  tree.position.set(x,2.39,z);
+  scene.add(tree);
+}
+for(const z of [55,65]){
+  box(scene,672,.42,z,3.3,.19,.62,0x927d64);
+  box(scene,672,.74,z+.25,3.3,.49,.10,0x927d64);
+}
+sign('CRESCENT GARDEN',willowPark.x,1.9,willowPark.z-5,0,5.3);
+addLocal(669,61,21,null,2.7,'I take the long way round the crescent when I walk home.');
+addLocal(680,55,18,null,1.65,'The lane beside the garden bends back toward the forest road.');
+addLocal(620.5,12.1,24,null,0,'The split-wing house has a small lounge and a bedroom in the side wing.');
+function atWillowBed(){
+  return !active&&!indoors&&player.position.x>628.2&&distanceTo(631.3,22.52)<2.3;
+}
 for(const boat of sea.boats){
   boat.rider=avatar.clone(true);
   boat.rider.scale.setScalar(.83);
@@ -2094,7 +2222,7 @@ function isRoadCar(car){return Boolean(car&&!car.bike&&!car.boat&&!car.aircraft)
 function beginTransfer(car,direction){
   if(Math.abs(car.speed)>1.6){sayCombat('Stop the car before using the driver door');return;}
   const from=direction==='exit'?driverSeat(car):player.position;
-  const safe=(x,z)=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z)||airportContains(x,z)||castleContains(x,z))&&
+  const safe=(x,z)=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z)||airportContains(x,z)||castleContains(x,z)||inWillow(x,z))&&
     !isWater(x,z)&&obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<Math.max(home.groundAt(x,z),castleGround(x,z))+.22||
       Math.abs(x-mesh.position.x)>mesh.scale.x/2+.39||Math.abs(z-mesh.position.z)>mesh.scale.z/2+.39)&&
     cars.every(other=>other===car||Math.hypot(x-other.physics.position.x,z-other.physics.position.z)>1.62);
@@ -2143,6 +2271,7 @@ function interact(){
   if(scenicRide||ferryRider||home.climbing()||busRider||metroRider)return;
   if(bout&&!paused){finishBout('Left the ring');return;}
   if(paused||race||transfer||tower.riding())return;
+  if(atWillowDoor()){toggleWillowDoor();return;}
   if(!active&&home.atEntry(position())){home.toggleEntry(position());return;}
   if(!active&&tower.doorNear(position())){tower.toggleDoor(position());return;}
   const entrance=venueDoor();
@@ -2488,6 +2617,7 @@ function updateAir(car,dt){
   car.airborne=airborne;
 }
 function roadSurface(x,z){
+  if(inWillow(x,z))return willowPaved(x,z)?'asphalt':'grass';
   if(castleContains(x,z))return castleGround(x,z)>.04?'concrete':'grass';
   if(inForest(x,z))return home.groundAt(x,z)>.08?'concrete':Math.abs(z+80)<6.25?'gravel':'grass';
   if(isCoastal(x,z))return Math.abs(z-80)<5?'asphalt':'sand';
@@ -2604,9 +2734,17 @@ function drawMap(){
   minimap.fillRect(mx(-8.5),mz(-383),17*scale,234*scale);
   minimap.fillRect(mx(-76),mz(-278.5),153*scale,13*scale);
   minimap.fillStyle='#365941';
+  minimap.fillRect(mx(495),mz(-33),251*scale,155*scale);
   minimap.fillRect(mx(forest.west),mz(forest.north),(forest.east-forest.west)*scale,(forest.south-forest.north)*scale);
   minimap.fillStyle='#a69370';
   minimap.fillRect(mx(forest.west),mz(-85),(forest.east-forest.west)*scale,12.5*scale);
+  minimap.strokeStyle='#aeb4ad';
+  minimap.lineWidth=3;
+  for(const route of willowRoutes){
+    minimap.beginPath();
+    route.forEach((p,i)=>i?minimap.lineTo(mx(p.x),mz(p.z)):minimap.moveTo(mx(p.x),mz(p.z)));
+    minimap.stroke();
+  }
   for(const {root} of safari.animals){
     if(root.visible)minimap.fillRect(mx(root.position.x)-2,mz(root.position.z)-2,4,4);
   }
@@ -2909,6 +3047,9 @@ const locations=[
   housePin,
   castleTrail,
   castlePin,
+  willowGate,
+  willowHome,
+  willowSquare,
   {name:'Hilltop Home Driveway',x:664.5,z:-78},
   {name:'Downtown Spawn',x:0,z:10},
   {name:'North Riverside',x:80,z:-80},
@@ -2955,7 +3096,7 @@ $('clear-waypoint').onclick=()=>selectWaypoint(null);
 function drawRoute(ctx,p,target,mapX,mapZ){
   const nearest=value=>roads.reduce((best,road)=>Math.abs(value-road)<Math.abs(value-best)?road:best);
   const startRoad=nearest(p.z),endRoad=nearest(target.z),vertical=nearest(target.x);
-  const route=target.x>=740&&target.z<-98&&target.z>-112?
+  const route=inWillow(target.x,target.z)?[...(p.x<149?[[p.x,startRoad],[120,startRoad],[120,-80]]:[]),...(inWillow(p.x,p.z)?[]:[[563,-80],[563,-33],[548,13]]),[target.x,target.z]]:target.x>=740&&target.z<-98&&target.z>-112?
     [...(p.x<149?[[p.x,startRoad],[120,startRoad],[120,-80]]:[]),[695,-105],[745,-105],[target.x,target.z]]:target.z<-495&&target.x>130&&p.z>-495?
     [...(p.z>-150?[[p.x,startRoad],[0,startRoad],[0,-150]]:[]),[-78,-365],[-78,-515],[target.x,-515],[target.x,target.z]]:p.z<-150&&target.z<-150?[[target.x,target.z]]:target.z<-150?
     [[p.x,startRoad],[0,startRoad],[0,-150],[0,target.z],[target.x,target.z]]:p.z<-150?
@@ -2992,6 +3133,15 @@ function drawOverview(){
   overview.fillRect(mapX(forest.west),mapZ(forest.north),mapX(forest.east)-mapX(forest.west),(forest.south-forest.north)*.61);
   overview.fillStyle='#8a8067';
   overview.fillRect(mapX(forest.west),mapZ(-85),mapX(forest.east)-mapX(forest.west),12.5*.61);
+  overview.fillStyle='#567263';
+  overview.fillRect(mapX(495),mapZ(-33),mapX(746)-mapX(495),155*.61);
+  overview.strokeStyle='#b2b5a2';
+  overview.lineWidth=2.6;
+  for(const route of willowRoutes){
+    overview.beginPath();
+    route.forEach((p,i)=>i?overview.lineTo(mapX(p.x),mapZ(p.z)):overview.moveTo(mapX(p.x),mapZ(p.z)));
+    overview.stroke();
+  }
   overview.fillStyle='#275b70';
   overview.fillRect(mapX(coast.west),mapZ(coast.north),mapX(coast.edge)-mapX(coast.west),86*.61);
   overview.fillStyle='#a38d68';
@@ -4670,6 +4820,7 @@ function frame(time){
     if(home.tick(dt,position()))world.broadphase.dirty=true;
     tower.tick(dt,player);
     tickVenueDoors(dt);
+    tickWillow(dt,position());
     world.broadphase.dirty=true;
     if(transfer)tickTransfer(dt);
     else if(home.climbing())home.climbStep(dt,player);
@@ -4854,6 +5005,7 @@ function frame(time){
     }
     $('open-jobs').hidden=Boolean(race);
     const nearby=!active&&nearestCar();
+    const willowDoor=atWillowDoor();
     const homeDoor=!active&&home.atEntry(position());
     const homeAction=homePrompt();
     const towerDoor=!active&&tower.doorNear(position());
@@ -4863,8 +5015,8 @@ function frame(time){
     $('mode').textContent=bout?('BOXING · '+Math.ceil(bout.time)+'s · HP '+Math.max(0,bout.health)+' / '+Math.max(0,bout.rivalHealth)+' · Stamina '+Math.floor(bout.stamina)+(bout.windup?' · GUARD!':'')):active?.aircraft?'FLIGHT · '+Math.round(position().y)+' m · W climb / Shift descend':transfer?(transferPose?.label||'Driver door'):active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
     $('speed').textContent=active?Math.round(Math.abs(active.speed)*(active.boat?1.94384:3.6))+(active.boat?' kn':' km/h')+' · '+((tripMeters.get(active)??0)/1000).toFixed(2)+' km'+(active.surface?' · '+active.surface:'')+(active.roadLights?' · Fuel '+Math.ceil(active.fuel)+'%':''):'';
     const entrance=venueDoor();
-    $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door&&!towerDoor&&!homeDoor&&!entrance&&!bout);
-    $('action').textContent=bout?'Leave ring · E':race?'Race again · R':active?.aircraft?'Leave aircraft · E':nearby?.aircraft?'Board aircraft · E':homeDoor?(home.doorOpen()?'Close home door · E':'Open home door · E'):towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):entrance?(entrance.open?'Walk through doorway':'Open building door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
+    $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door&&!towerDoor&&!homeDoor&&!willowDoor&&!entrance&&!bout);
+    $('action').textContent=bout?'Leave ring · E':race?'Race again · R':active?.aircraft?'Leave aircraft · E':nearby?.aircraft?'Board aircraft · E':willowDoor?(willowDoorOpen?'Close Willowbend door · E':'Open Willowbend door · E'):homeDoor?(home.doorOpen()?'Close home door · E':'Open home door · E'):towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):entrance?(entrance.open?'Walk through doorway':'Open building door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
     $('boost').textContent=active?'Brake':'Sprint';
     $('jump').hidden=Boolean(active);
     $('condition').hidden=!active||Boolean(race);
@@ -4883,7 +5035,7 @@ function frame(time){
     const postcard=nearbyPostcard();
     const dog=nearbyStreetDog();
     const treasure=castleTreasure();
-    const outdoorActivity=treasure?'Open '+treasure.name+' chest · F':dog?'Pet '+dog.name+' · F':postcard?'Collect postcard · F':divePrompt()||golfPrompt()||leisurePrompt();
+    const outdoorActivity=atWillowBed()?'Rest at Willowbend · F':treasure?'Open '+treasure.name+' chest · F':dog?'Pet '+dog.name+' · F':postcard?'Collect postcard · F':divePrompt()||golfPrompt()||leisurePrompt();
     $('venue').hidden=paused||!(outdoorActivity||bus||bout||foundry||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
     $('venue').textContent=(jobPrompt?'':outdoorActivity)||bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':homeAction==='ladder'?(home.ladderPrompt(position())==='up'?'Climb to roof · F':'Climb down · F'):homeAction==='meal'?'Eat at home · F':homeAction==='shower'?'Use shower · F':homeAction==='tv'?'Switch TV · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':''));
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
