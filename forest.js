@@ -171,7 +171,7 @@ export function createForest(scene,solid,body,C,sign,obstacles){
   for(let i=0;i<480;i++){
     const x=153+random()*586,z=-138+random()*102;
     const clear=forestLocations.some(location=>Math.hypot(location.x-x,location.z-z)<12.5);
-    if(clear||Math.abs(z+80)<9.6||(x>187&&x<215&&z>-75&&z<-45))continue;
+    if(clear||(x>643&&x<677&&z<-76&&z>-131)||Math.abs(z+80)<9.6||(x>187&&x<215&&z>-75&&z<-45))continue;
     treePositions.push([x,z,4+random()*6]);
   }
   const trunks=new T.InstancedMesh(new T.CylinderGeometry(.115,.23,1,7),material(0x5e4d35),treePositions.length);
