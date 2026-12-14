@@ -8,23 +8,62 @@ export function buildHome(scene,placeSolid,placeBody,C,placeBox,placeSign){
   const body=(x,y,z,...rest)=>placeBody(x+dx,y+dy,z+dz,...rest);
   const box=(parent,x,y,z,...rest)=>placeBox(parent,x+dx,y+dy,z+dz,...rest);
   const sign=(label,x,y,z,...rest)=>placeSign(label,x+dx,y+dy,z+dz,...rest);
-  placeSolid(660,2.58,-116,28,5.64,25,0x677e62);
+  placeSolid(660,2.58,-120.75,28,5.64,34.5,0x677e62);
   const run=26,angle=Math.atan2(dy,run),length=Math.hypot(run,dy);
   const drive=placeBox(scene,664.5,dy/2-.15,-90.5,9.4,.26,length,0x5a6467);
   drive.rotation.x=angle;
   const approach=placeBody(664.5,dy/2-.15,-90.5,new C.Box(new C.Vec3(4.7,.13,length/2)));
   approach.quaternion.setFromEuler(angle,0,0);
   approach.aabbNeedsUpdate=true;
-  for(const x of [646.3,673.7])placeSolid(x,dy+.44,-116,.27,.88,24,0x53666c);
-  placeSolid(660,dy+.44,-128.2,27.5,.88,.27,0x53666c);
+  for(const x of [646.3,673.7])placeSolid(x,dy+.44,-120.75,.27,.88,34,0x53666c);
+  placeSolid(660,dy+.44,-137.7,27.5,.88,.27,0x53666c);
   placeSign('HPX HILLTOP HOME',659.2,2.3,-78,0,9);
   function groundAt(x,z){
-    if(x>646&&x<674&&z>-128.5&&z<-103.5)return dy;
+    if(x>646&&x<674&&z>-138&&z<-103.5)return dy;
     if(Math.abs(x-664.5)<4.7&&z>=-103.5&&z<=-77.5)return Math.max(0,(-77.5-z)/26*dy);
     return 0;
   }
   const wood=0x876b5d,wall=0xa79886,roofColor=0x384a51;
-  solid(20,1.7,-69,20,3.4,.35,wall);
+  solid(12,1.7,-69,4,3.4,.35,wall);
+  solid(23.7,1.7,-69,12.6,3.4,.35,wall);
+  solid(15.7,3.05,-69,3.2,.7,.35,wall);
+  solid(20,1.7,-82,20,3.4,.35,wall);
+  for(const x of [10,30])solid(x,1.7,-75.5,.4,3.4,13,wall);
+  const annexRoof=box(scene,20,3.55,-75.5,21,.37,13.6,roofColor);
+  box(scene,20,.025,-75.5,19.5,.04,12.5,0x9da49a);
+  for(const z of [-79.8,-76.7,-73.6]){
+    solid(28.2,.48,z,2.45,.96,2.6,0x70776c);
+    box(scene,28.2,1.01,z,2.62,.13,2.72,0xaaa493);
+  }
+  box(scene,28.2,1.095,-76.7,1.03,.09,.82,0x5b747a);
+  box(scene,28.95,1.26,-76.7,.10,.34,.11,0xaeb8b2);
+  solid(28.25,.96,-71.05,2.08,1.92,1.67,0x9ba9a9);
+  box(scene,27.17,1.2,-70.9,.075,.55,.09,0x384b55);
+  solid(22,.65,-73.8,3.32,.12,2.22,0x936e53);
+  for(const x of [20.65,23.35])for(const z of [-74.65,-72.95])
+    box(scene,x,.33,z,.13,.66,.13,0x463b35);
+  for(const z of [-75.55,-72.03])for(const x of [21,23]){
+    solid(x,.24,z,.76,.48,.75,0x696457);
+    box(scene,x,.63,z+(z<-74?-.29:.29),.71,.43,.13,0x696457);
+  }
+  box(scene,15.2,.06,-76.8,7.9,.045,5.1,0x466e6d);
+  solid(14.1,.38,-78.7,5.1,.76,1.54,0x657b77);
+  box(scene,14.1,.93,-79.27,5.03,.51,.37,0x557374);
+  solid(15.55,.27,-76.5,3.28,.54,1.4,0x8f7158);
+  box(scene,15.55,1.13,-73.0,3.65,1.56,.14,0x202933);
+  solid(15.55,.32,-73,4.12,.64,.76,0x555d61);
+  solid(10.95,.95,-71.1,1.33,1.9,1.75,0xa08a71);
+  for(const [x,z] of [[11.1,-81.1],[25.1,-80.9],[25.7,-71.0]]){
+    box(scene,x,.29,z,.61,.58,.62,0x9a7864);
+    const plant=new T.Mesh(new T.IcosahedronGeometry(.43,1),new T.MeshStandardMaterial({color:0x567955}));
+    plant.position.set(x+dx,.87+dy,z+dz);
+    scene.add(plant);
+  }
+  for(const [x,z] of [[15.5,-76.9],[23.95,-74.0],[28.1,-77.1]]){
+    box(scene,x,3.32,z,.72,.12,.72,0xe7d9b0,0xc6a46e);
+  }
+  sign('LOUNGE',13.5,2.73,-81.8,0,5);
+  sign('KITCHEN & DINING',25.2,2.72,-81.8,0,6);
   for(const x of [10,20,30])solid(x,1.7,-59.5,.4,3.4,19,wall);
   for(const [x,width] of [[11.75,3.5],[17.67,4.66],[20.95,1.9],[28.7,2.6]]){
     solid(x,1.7,-50,width,3.4,.36,wall);
@@ -51,7 +90,7 @@ export function buildHome(scene,placeSolid,placeBody,C,placeBox,placeSign){
   const slats=[];
   for(let y=.23;y<2.8;y+=.31)slats.push({y,mesh:box(scene,24.5,y,-49.894,5.05,.035,.025,0x324d59)});
   let entry=false,garage=false;
-  const inHouse=p=>p.x>10.35+dx&&p.x<29.65+dx&&p.z>-68.8+dz&&p.z<-50.15+dz;
+  const inHouse=p=>p.x>10.35+dx&&p.x<29.65+dx&&p.z>-81.8+dz&&p.z<-50.15+dz;
   const atEntry=p=>Math.abs(p.x-14.4-dx)<1.45&&Math.abs(p.z+50-dz)<2.6&&p.y>dy-1;
   const atGarage=p=>Math.abs(p.x-24.5-dx)<3.55&&Math.abs(p.z+50-dz)<4.2&&p.y>dy-1.5;
   const parked=p=>Math.abs(p.x-bay.x)<1.9&&Math.abs(p.z-bay.z)<2.2;
@@ -65,7 +104,7 @@ export function buildHome(scene,placeSolid,placeBody,C,placeBox,placeSign){
     shutterBody.position.y=shutter.position.y;
     shutterBody.aabbNeedsUpdate=true;
     for(const {y,mesh} of slats)mesh.position.y=y+shutter.position.y-1.4;
-    fascia.visible=roof.visible=!inHouse(p);
+    fascia.visible=roof.visible=annexRoof.visible=!inHouse(p);
     return Math.abs(panel.position.x-(entry?dx+12.48:dx+14.4))>.001||
       Math.abs(shutter.position.y-(garage?dy+4.47:dy+1.4))>.001;
   }
