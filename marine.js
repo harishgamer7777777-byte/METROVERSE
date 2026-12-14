@@ -195,8 +195,26 @@ export function buildCoast(scene,solid,body,physicsLib,sign){
   surface.position.set(-585,-.12,81);
   scene.add(surface);
   const boats=[{name:'Marina Runabout',personal:false,color:0xf0ac59,x:-271,z:86,top:18,accel:7},
-    {name:'Harbor Jet Ski',personal:true,color:0x66dcce,x:-277,z:74,top:24,accel:11,homeHeading:Math.PI}].map(spec=>{
+    {name:'Harbor Jet Ski',personal:true,color:0x66dcce,x:-277,z:74,top:24,accel:11,homeHeading:Math.PI},
+    {name:'Sable Kayak',personal:true,style:'kayak',color:0xd28a52,x:-292,z:75,top:6,accel:3},
+    {name:'Bluewater Airboat',personal:false,style:'airboat',color:0x8b9f71,x:-291,z:90,top:19,accel:8}].map(spec=>{
     const {model,wake}=boatShape(scene,spec.personal,spec.color);
+    if(spec.style==='kayak'){
+      for(const part of model.children.slice(1))part.visible=false;
+      model.scale.set(.73,.73,1.53);
+      const paddle=mesh(model,boxGeo,0xddd7bc,0,.57,-.02,1.77,.055,.093);
+      paddle.rotation.y=.38;
+    }
+    if(spec.style==='airboat'){
+      const guard=new T.TorusGeometry(.68,.055,7,24);
+      mesh(model,guard,0x9da8a3,0,1.12,-1.27,1,1,1);
+      const fan=new T.Group();
+      fan.position.set(0,1.12,-1.24);
+      model.add(fan);
+      mesh(fan,boxGeo,0x34434a,0,0,0,1.16,.12,.05);
+      mesh(fan,boxGeo,0x34434a,0,0,0,.12,1.16,.05);
+      model.userData.fan=fan;
+    }
     const physics=body(spec.x,0,spec.z,new physicsLib.Box(new physicsLib.Vec3(.54,.35,1.15)),0);
     physics.type=physicsLib.Body.KINEMATIC;
     const heading=spec.homeHeading??0;
@@ -226,6 +244,7 @@ export function renderCoast(zone,time,p){
   zone.water.offset.set(time*.034,time*.022);
   for(const [i,boat] of zone.boats.entries()){
     const p=boat.physics.position;
+    if(boat.mesh.userData.fan)boat.mesh.userData.fan.rotation.z=time*(4+Math.abs(boat.speed)*1.1);
     boat.mesh.position.set(p.x,Math.sin(time*1.8+i)*.052-.03,p.z);
     boat.mesh.rotation.y=boat.heading;
     boat.mesh.rotation.z=Math.sin(time*1.36+i)*.034;
