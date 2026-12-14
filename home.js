@@ -50,7 +50,19 @@ export function buildHome(scene,placeSolid,placeBody,C,placeBox,placeSign){
   solid(14.1,.38,-78.7,5.1,.76,1.54,0x657b77);
   box(scene,14.1,.93,-79.27,5.03,.51,.37,0x557374);
   solid(15.55,.27,-76.5,3.28,.54,1.4,0x8f7158);
-  box(scene,15.55,1.13,-73.0,3.65,1.56,.14,0x202933);
+  box(scene,15.55,1.13,-73,3.65,1.56,.14,0x202933);
+  const tvFace=new T.Mesh(new T.PlaneGeometry(3.36,1.31),new T.MeshBasicMaterial({color:0x739dae}));
+  tvFace.position.set(15.55+dx,1.13+dy,-73.079+dz);
+  tvFace.rotation.y=Math.PI;
+  tvFace.visible=false;
+  scene.add(tvFace);
+  const tvText=sign('HPX NEWS',15.55,1.1,-73.085,Math.PI,2.6);
+  tvText.visible=false;
+  box(scene,11.24,.06,-74.2,1.84,.1,2.05,0x99b2b3);
+  box(scene,10.4,1.08,-74.2,.14,2.01,2.04,0x6d9498);
+  box(scene,11.26,1.08,-73.23,1.80,2.01,.12,0x72979b);
+  box(scene,10.52,1.83,-74.4,.27,.10,.21,0xbacbc7);
+  box(scene,10.52,.95,-74.3,.12,.14,.31,0xbacbc7);
   solid(15.55,.32,-73,4.12,.64,.76,0x555d61);
   solid(10.95,.95,-71.1,1.33,1.9,1.75,0xa08a71);
   for(const [x,z] of [[11.1,-81.1],[25.1,-80.9],[25.7,-71.0]]){
@@ -116,5 +128,7 @@ export function buildHome(scene,placeSolid,placeBody,C,placeBox,placeSign){
     if(garage&&Math.abs(p.z+50-dz)<2.15)return;
     garage=!garage;
   }
-  return {groundAt,inHouse,atEntry,atGarage,parked,atBed,tick,toggleEntry,toggleGarage,doorOpen:()=>entry,garageOpen:()=>garage};
+  const serviceAt=(p,x,z)=>inHouse(p)&&Math.hypot(p.x-(x+dx),p.z-(z+dz))<1.5;
+  function toggleTV(){tvFace.visible=tvText.visible=!tvFace.visible;return tvFace.visible;}
+  return {atKitchen:p=>serviceAt(p,26.2,-76.7),atTV:p=>serviceAt(p,16.5,-74.4),atShower:p=>serviceAt(p,11.65,-74.35),toggleTV,groundAt,inHouse,atEntry,atGarage,parked,atBed,tick,toggleEntry,toggleGarage,doorOpen:()=>entry,garageOpen:()=>garage};
 }
