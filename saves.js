@@ -5,7 +5,7 @@ const presets=['low','medium','performance','high','detail','cinematic'];
 const finite=(x,min,max)=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max;
 const species=['Apatosaurus','Triceratops','Tyrannosaurus','Stegosaurus','Parasaurolophus'];
 const structured=['metroverse-safari','metroverse-campaign','hpx-home-parking'];
-const keys=[...Object.keys(numeric),'metroverse-graphics',...structured];
+const keys=[...Object.keys(numeric),'metroverse-graphics','hpx-compact-hud','hpx-touch-layout',...structured];
 const owns=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 function check(key,raw){
   if(typeof raw!=='string'||raw.length>8000)return false;
@@ -15,8 +15,10 @@ function check(key,raw){
       (!['metroverse-character','metroverse-mission'].includes(key)||Number.isInteger(value));
   }
   if(key==='metroverse-graphics')return presets.includes(raw);
+  if(key==='hpx-compact-hud')return raw==='true'||raw==='false';
   try{
     const d=JSON.parse(raw);
+    if(key==='hpx-touch-layout')return Boolean(d)&&['stick','pad'].includes(d.mode)&&['left','right'].includes(d.hand)&&['normal','slow'].includes(d.look);
     if(key==='metroverse-safari')return Array.isArray(d)&&d.length<=species.length&&d.every(x=>species.includes(x));
     if(key==='metroverse-campaign')return Boolean(d)&&finite(d.bond,0,100)&&finite(d.credits,0,10000000)&&
       ['', 'Help first','Take the lead'].includes(d.memory)&&Array.isArray(d.profiles)&&[3,5].includes(d.profiles.length)&&
