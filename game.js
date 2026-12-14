@@ -2110,6 +2110,39 @@ for(const [kind,dispatch] of Object.entries(dispatchJobs)){
   button.onclick=()=>startJob(kind);
   jobMenu.querySelector('#cancel-job').before(button);
 }
+const chapters=[
+  {name:'First Shift',brief:'Build a reputation downtown with two deliveries.',jobs:['tower','produce']},
+  {name:'People on the Move',brief:'Take a taxi fare and help the hospital respond.',jobs:['cab','medical']},
+  {name:'Out Past the City',brief:'Survey the wildlife and inspect the high trail.',jobs:['safari','ridge']},
+  {name:'Beyond the Breakwater',brief:'Learn the channel, then carry supplies offshore.',jobs:['harbor','bluewater']},
+  {name:'Last Dispatch',brief:'Work with your partner, finish the Meridian job, and check the far runway.',jobs:['duo','vault','runway']}
+];
+function jobCleared(kind){
+  try{return Number(localStorage.getItem('metroverse-job-'+kind))>0;}catch{return false;}
+}
+function nextChapterTask(){
+  for(const chapter of chapters){
+    const kind=chapter.jobs.find(item=>!jobCleared(item));
+    if(kind)return {chapter,kind};
+  }
+  return null;
+}
+const campaignBrief=document.createElement('p');
+const campaignNext=document.createElement('button');
+campaignNext.type='button';
+jobMenu.querySelector('#cancel-job').before(campaignBrief,campaignNext);
+campaignNext.onclick=()=>{
+  const progress=nextChapterTask();
+  if(progress)startJob(progress.kind);
+};
+function refreshChapters(){
+  const progress=nextChapterTask();
+  campaignNext.hidden=!progress;
+  if(!progress){campaignBrief.textContent='All five HPX chapters complete.';return;}
+  const {chapter,kind}=progress;
+  campaignBrief.textContent='Chapter '+(chapters.indexOf(chapter)+1)+' / '+chapters.length+' · '+chapter.name+' — '+chapter.brief;
+  campaignNext.textContent='Continue story · '+jobNames[kind];
+}
 function jobTarget(){
   if(job?.phase==='safariObserve'){
     const next=safariSpecies.find(spec=>!job.sightings.has(spec.name));
@@ -2152,6 +2185,7 @@ $('open-jobs').onclick=()=>{
   keys.clear();
   pointerKeys.clear();
   $('cancel-job').hidden=!job;
+  refreshChapters();
   jobMenu.showModal();
 };
 $('start-vault').onclick=()=>startJob('vault');
@@ -2565,6 +2599,22 @@ try{
     cars.push(homeStoredCar);
   }
 }catch{}
+const tuningKits={
+  acceleration:{label:'Sport gearing',price:42},
+  grip:{label:'All-surface tyres',price:36}
+};
+const tuningLabel=document.createElement('label');
+tuningLabel.textContent='Tuning';
+const tuningSelect=document.createElement('select');
+tuningSelect.setAttribute('aria-label','Vehicle tuning');
+for(const [key,label] of [['factory','Factory'],...Object.entries(tuningKits).map(([id,kit])=>[id,kit.label+' · '+kit.price+' credits'])]){
+  const option=document.createElement('option');
+  option.value=key;
+  option.textContent=label;
+  tuningSelect.append(option);
+}
+tuningLabel.append(tuningSelect);
+$('garage-options').before(tuningLabel);
 const garagePrice=model=>model===models[0]?0:Math.round(model.top*2.5+model.accel);
 const garageAccess=model=>garageOverride||!garagePrice(model)||campaign.ownedVehicles.includes(model.name);
 function garageBalance(){
@@ -2619,6 +2669,14 @@ function spawnVehicle(model){
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+1.6)&&
       cars.every(car=>car===garageVehicle||distanceTo(x,z,car.physics.position)>3.1));
   if(!point&&!model.aircraft){$('garage-status').textContent='There is no room beside you. Move into an open street.';return;}
+  const kit=model.aircraft?'factory':tuningSelect.value;
+  const tuningKey=model.name+'|'+kit;
+  const tuningCost=tuningKits[kit]?.price??0;
+  const needsKit=tuningCost&&!campaign.vehicleKits.includes(tuningKey)&&!garageOverride;
+  if(needsKit&&campaign.credits<tuningCost){
+    $('garage-status').textContent='Need '+tuningCost+' credits for '+tuningKits[kit].label+'. '+garageBalance();
+    return;
+  }
   if(garageVehicle&&garageVehicle!==homeStoredCar){
     cars.splice(cars.indexOf(garageVehicle),1);
     world.removeBody(garageVehicle.physics);
@@ -2633,7 +2691,13 @@ function spawnVehicle(model){
   vehicle.name=model.name;
   vehicle.modelSpec={color,variant:model.variant};
   vehicle.top=model.top;
-  vehicle.accel=model.accel;
+  vehicle.accel=kit==='acceleration'?Math.min(25,model.accel+2.4):model.accel;
+  vehicle.newTyres=kit==='grip';
+  if(needsKit){
+    campaign.credits-=tuningCost;
+    campaign.vehicleKits.push(tuningKey);
+    saveCampaign();
+  }
   vehicle.physics.quaternion.setFromEuler(0,orbit,0);
   vehicle.physics.aabbNeedsUpdate=true;
   garageVehicle=vehicle;
@@ -2677,7 +2741,7 @@ companion.children.at(-1).visible=false;
 scene.add(companion);
 let lead=Number($('character').value)||0,following=true,teamNotice='',teamNoticeTime=0;
 const initialProfile=()=>({energy:100,hygiene:100,fitness:0,shirt:null});
-const campaign={ownedVehicles:[],bond:28,credits:120,memory:'',profiles:[initialProfile(),initialProfile(),initialProfile()]};
+const campaign={vehicleKits:[],ownedVehicles:[],bond:28,credits:120,memory:'',profiles:[initialProfile(),initialProfile(),initialProfile()]};
 try{
   const saved=JSON.parse(localStorage.getItem('metroverse-campaign'));
   if(saved){
@@ -2685,6 +2749,8 @@ try{
     campaign.fishCaught=Math.max(0,Number(saved.fishCaught)||0);
     campaign.basketsMade=Math.max(0,Number(saved.basketsMade)||0);
     campaign.tyreVoucher=saved.tyreVoucher===true;
+    campaign.vehicleKits=Array.isArray(saved.vehicleKits)?saved.vehicleKits.filter(value=>
+      models.some(model=>Object.keys(tuningKits).some(kit=>value===model.name+'|'+kit))):[];
     campaign.ownedVehicles=Array.isArray(saved.ownedVehicles)?models.filter(model=>saved.ownedVehicles.includes(model.name)).map(model=>model.name):[];
     campaign.bond=T.MathUtils.clamp(Number(saved.bond)||0,0,100);
     campaign.credits=Math.max(0,Number(saved.credits)||0);
@@ -2858,11 +2924,10 @@ function openPhone(){
   $('phone-team').textContent=looks[lead].name+' · '+(partnerIndex()===null?'Solo':bondName()+' · Bond '+campaign.bond+'/100 · '+(following?'Partner following':'Partner holding'));
   $('phone-condition').textContent='Energy '+Math.ceil(stats.energy)+'% · Hygiene '+Math.ceil(stats.hygiene)+'% · Fitness '+stats.fitness;
   $('phone-weather').textContent='Westfield flights every 2 hours · Metro every 30 minutes | Now '+weather()+' · '+forecast[next%4]+' forecast at '+String(next*6%24).padStart(2,'0')+':00';
-  const completed=Object.keys(jobNames).filter(kind=>{
-    try{return Number(localStorage.getItem('metroverse-job-'+kind))>0;}catch{return false;}
-  }).length;
+  const completed=Object.keys(jobNames).filter(jobCleared).length;
+  const chapter=nextChapterTask()?.chapter;
   $('phone-money').textContent='Credits '+campaign.credits+' · Jobs '+completed+'/'+Object.keys(jobNames).length+
-    ' · Baskets '+(campaign.basketsMade??0)+' · Fish '+(campaign.fishCaught??0);
+    (chapter?' · Chapter '+(chapters.indexOf(chapter)+1)+'/5':' · Story complete')+' · Baskets '+(campaign.basketsMade??0)+' · Fish '+(campaign.fishCaught??0);
   $('phone-safari').textContent='Field guide · '+(recorded.size?[...recorded].join(', '):'No sightings logged');
   $('phone-memory').textContent=campaign.memory?'Origin choice: '+campaign.memory:'Choose how your partnership began. This changes partner dialogue.';
   phone.showModal();
