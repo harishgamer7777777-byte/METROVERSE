@@ -97,7 +97,7 @@ function cameraClear(ray,from,to,objects){
 export function createForest(scene,solid,body,C,sign,obstacles){
   solid(446.5,-.45,-87,597,.9,109,0x5b7048);
   for(const z of [forest.north,forest.south])solid(446.5,1,z,597,2,.8,0x485b43);
-  solid(forest.east,1,-87,.75,2,109,0x485b43);
+  for(const [z,width] of [[-126.5,29],[-65.5,65]])solid(forest.east,1,z,.75,2,width,0x485b43);
   for(const [z,length] of [[-113,56],[-49,32]])solid(150,1,z,.75,2,length,0x506246);
   piece(scene,0x797461,315.5,.026,-80,331,.035,12.5);
   const ramp=piece(scene,0x778067,407,2.38,-80,33,1,11);
@@ -171,7 +171,7 @@ export function createForest(scene,solid,body,C,sign,obstacles){
   for(let i=0;i<480;i++){
     const x=153+random()*586,z=-138+random()*102;
     const clear=forestLocations.some(location=>Math.hypot(location.x-x,location.z-z)<12.5);
-    if(clear||(x>643&&x<677&&z<-76&&z>-131)||Math.abs(z+80)<9.6||(x>187&&x<215&&z>-75&&z<-45))continue;
+    if(clear||(x>643&&x<677&&z<-76&&z>-139)||(x>688&&Math.abs(z+105)<8)||Math.abs(z+80)<9.6||(x>187&&x<215&&z>-75&&z<-45))continue;
     treePositions.push([x,z,4+random()*6]);
   }
   const trunks=new T.InstancedMesh(new T.CylinderGeometry(.115,.23,1,7),material(0x5e4d35),treePositions.length);
