@@ -523,7 +523,7 @@ function tickVenueDoors(dt){
       door.leaf.position.x=T.MathUtils.lerp(door.leaf.position.x,door.x+(door.open?2.28:0),1-Math.exp(-dt*10));
     }
   }
-  if(active||race||transfer)return;
+  if(active||race||transfer||bout)return;
   const venue=availableVenue();
   if(!venue?.entry)return;
   const door=indoors?venue.exit:venue.entry;
@@ -550,7 +550,7 @@ function tickVenueDoors(dt){
   player.aabbNeedsUpdate=true;
 }
 function useVenue(){
-  if(paused)return;
+  if(paused||bout)return;
   if(tower.riding())return;
   if(useFoundry())return;
   const homeAction=homePrompt();
@@ -576,6 +576,13 @@ function useVenue(){
   player.velocity.setZero();
 }
 $('venue').onclick=useVenue;
+$('venue').addEventListener('pointerdown',event=>{
+  if(!bout)return;
+  $('venue').setPointerCapture(event.pointerId);
+  pointerKeys.set(event.pointerId,'KeyF');
+});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])
+  $('venue').addEventListener(event,ev=>pointerKeys.delete(ev.pointerId));
 
 function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
   const heavy=['loader','haul','tanker'].includes(variant);
@@ -1262,6 +1269,7 @@ function cancelTransfer(){
   transferPose=null;
 }
 function interact(){
+  if(bout&&!paused){finishBout('Left the ring');return;}
   if(paused||race||transfer||tower.riding())return;
   if(!active&&home.atEntry(position())){home.toggleEntry(position());return;}
   if(!active&&tower.doorNear(position())){tower.toggleDoor(position());return;}
@@ -1314,6 +1322,7 @@ function interact(){
   }
 }
 function reset(){
+  if(bout)finishBout('Bout ended');
   tower.reset();
   foundryTrial=null;
   foundryBeacon.visible=false;
@@ -2062,6 +2071,7 @@ function traceShot(weapon,shift,trace){
   trace.line.visible=true;
 }
 function fireWeapon(){
+  if(bout){boxingPunch();return;}
   if(paused||active||transfer||race||waterHere()||!equipped||cooldown||mapDialog.open||jobMenu.open||puzzle.open||garage.open)return;
   const weapon=arsenal[equipped];
   cooldown=weapon.interval;
@@ -2202,7 +2212,8 @@ function showCombatHud(){
   $('equip').hidden=Boolean(active);
   $('garage-button').hidden=Boolean(active);
   $('equip').textContent=arsenal[equipped].name+' · Q';
-  $('fire').hidden=!equipped||Boolean(active);
+  $('fire').hidden=!bout&&(!equipped||Boolean(active));
+  $('fire').textContent=bout?'Punch':'Fire';
   $('reticle').hidden=!visible||!equipped||Boolean(active);
   const cruisers=policeCars.filter(unit=>unit.model.visible).length;
   $('wanted').textContent=policeDelay>0?'Police responding in '+Math.ceil(policeDelay)+' s · Wanted '+wanted+' / 6':(wanted?'Wanted '+wanted+' / 6 · '+Math.ceil(heat)+' s · Health ' +Math.ceil(health)+'%'+(cruisers?' · Patrol cars '+cruisers:''):'')+
@@ -2552,59 +2563,89 @@ $('open-phone').onclick=openPhone;
 for(const [id,choice] of [['remember-kind','Help first'],['remember-bold','Take the lead']]){
   $(id).onclick=()=>{campaign.memory=choice;saveCampaign();$('phone-memory').textContent='Origin choice: '+choice;};
 }
+let bout=null;
+function finishBout(reason){
+  if(!bout)return;
+  scene.remove(bout.opponent);
+  bout=null;
+  sayCombat(reason);
+}
 function openBoxing(){
+  if(bout)return;
   keys.clear();
   pointerKeys.clear();
-  const output=$('activity-hint'),list=$('activity-options');
   $('activity-place').textContent='Cedar Boxing Arena';
-  const opponents=[{name:'Ravi “Quickstep”',window:[580,1350]},{name:'Nila “North Star”',window:[390,1000]},{name:'Dev “Ironline”',window:[260,760]}];
-  const action=(label,run)=>{
+  $('activity-hint').textContent='Choose an opponent for a 60-second bout.';
+  const list=$('activity-options');
+  list.replaceChildren();
+  for(const [index,name] of ['Ravi “Quickstep”','Nila “North Star”','Dev “Ironline”'].entries()){
     const button=document.createElement('button');
-    button.textContent=label;
-    button.onclick=run;
+    button.textContent=name;
+    button.onclick=()=>{
+      const opponent=avatar.clone(true);
+      dress(opponent,index%looks.length);
+      opponent.visible=true;
+      scene.add(opponent);
+      const {x,z}=indoors.room;
+      opponent.position.set(x,.64,z+3.8);
+      player.position.set(x,.68,z-.4);
+      player.velocity.setZero();
+      player.aabbNeedsUpdate=true;
+      orbit=0;
+      bout={opponent,name,index,x,z,time:60,health:100,rivalHealth:100,stamina:100,
+        windup:0,rivalDelay:1.1,strike:0,rivalStrike:0,score:0,rivalScore:0};
+      activities.close();
+      sayCombat('WASD move · X punch · F guard · E leave ring');
+    };
     list.append(button);
-  };
-  const pair=()=>{
-    output.textContent='Choose an opponent. Strike on the opening or guard to block.';
-    list.replaceChildren();
-    for(const opponent of opponents)action(opponent.name,()=>match(opponent));
-  };
-  function match(opponent){
-    let exchange=0,playerScore=0,opponentScore=0;
-    function next(){
-      list.replaceChildren();
-      if(exchange>=6){
-        const win=playerScore>opponentScore;
-        if(win){campaign.credits+=30;saveCampaign();}
-        output.textContent=(win?'Win · +30 credits':playerScore===opponentScore?'Draw':'Loss')+' · '+playerScore+'–'+opponentScore;
-        action('Choose another opponent',pair);
-        return;
-      }
-      const [opens,closes]=opponent.window;
-      const start=performance.now();
-      output.textContent='Exchange '+(exchange+1)+'/6 · '+playerScore+'–'+opponentScore;
-      const cue=document.createElement('p');
-      list.append(cue);
-      const signal=()=>{
-        if(!cue.isConnected||!activities.open)return;
-        const elapsed=performance.now()-start;
-        cue.textContent=elapsed<opens?'Opponent guarding':elapsed<closes?'Opening · Strike now':'Opening closed';
-        requestAnimationFrame(signal);
-      };
-      requestAnimationFrame(signal);
-      action('Strike',()=>{
-        const elapsed=performance.now()-start;
-        if(elapsed>=opens&&elapsed<closes)playerScore++;
-        else opponentScore++;
-        exchange++;
-        next();
-      });
-      action('Guard',()=>{exchange++;next();});
-    }
-    next();
   }
-  pair();
   activities.showModal();
+}
+function boxingPunch(){
+  const b=bout;
+  if(paused||!b||b.strike>0||b.stamina<14||nowDown('KeyF'))return;
+  b.strike=.46;
+  b.stamina-=14;
+  if(player.position.distanceTo(b.opponent.position)>1.45)return;
+  if(b.rivalDelay>.9&&!b.windup)return;
+  b.rivalHealth-=12;
+  b.score++;
+  b.windup=0;
+  b.rivalDelay=.60;
+}
+function tickBout(dt){
+  if(!bout)return;
+  const b=bout,p=player.position,q=b.opponent.position;
+  p.x=T.MathUtils.clamp(p.x,b.x-3.55,b.x+3.55);
+  p.z=T.MathUtils.clamp(p.z,b.z-1.55,b.z+5.55);
+  player.aabbNeedsUpdate=true;
+  b.time-=dt;
+  b.strike=Math.max(0,b.strike-dt);
+  b.rivalStrike=Math.max(0,b.rivalStrike-dt);
+  b.stamina=Math.min(100,b.stamina+dt*(nowDown('KeyF')?9:24));
+  const dx=p.x-q.x,dz=p.z-q.z,distance=Math.hypot(dx,dz);
+  if(distance>.001){
+    let travel=b.windup?0:T.MathUtils.clamp(distance-1.08,-.7,1)*dt*(1.5+b.index*.47);
+    q.x=T.MathUtils.clamp(q.x+dx/distance*travel,b.x-3.52,b.x+3.52);
+    q.z=T.MathUtils.clamp(q.z+dz/distance*travel,b.z-1.52,b.z+5.52);
+    b.opponent.rotation.y=Math.atan2(dx,dz);
+    facing=Math.atan2(-dx,-dz);
+  }
+  b.rivalDelay-=dt;
+  if(b.windup>0){
+    b.windup-=dt;
+    if(b.windup<=0){
+      b.windup=0;
+      b.rivalStrike=.24;
+      if(distance<1.48&&!nowDown('KeyF')){b.health-=8+2*b.index;b.rivalScore++;}
+      b.rivalDelay=.82+b.index*.06;
+    }
+  }else if(b.rivalDelay<=0&&distance<1.35)b.windup=.53-b.index*.075;
+  renderHuman(b.opponent,dt,{aim:b.windup>0||b.rivalStrike>0});
+  if(b.time>0&&b.health>0&&b.rivalHealth>0)return;
+  const win=b.rivalHealth<=0||(b.health>0&&b.score>b.rivalScore);
+  if(win){campaign.credits+=30;saveCampaign();}
+  finishBout(win?'Bout won · +30 credits':b.health>0&&b.score===b.rivalScore?'Bout drawn':'Bout lost');
 }
 const activityList={
   boxing:[],showroom:[],
@@ -2799,6 +2840,7 @@ function frame(time){
     if(transfer)tickTransfer(dt);
     else if(!tower.riding()&&(!race||race.time>=0))move(dt);
     if(race)updateRace(dt);else updateJob(dt);
+    tickBout(dt);
     tickSpeedTrap();
     tickAirport();
     tickFoundry(dt);
@@ -2856,7 +2898,7 @@ function frame(time){
   if(swimming)companion.visible=false;
   weaponMesh.visible=Boolean(equipped)&&!active&&!transfer;
   if(renderer.shadowMap.enabled&&avatar.visible)avatar.traverse(part=>{if(part.isMesh)part.castShadow=true;});
-  if(avatar.visible)renderHuman(avatar,dt,{aim:Boolean(equipped)&&!swimming&&!transfer&&!active,seated:inDriverSeat||Boolean(transferPose?.seated),swimming,air:!tower.inside(p)&&player.position.y>.8,talking:!$('conversation').hidden});
+  if(avatar.visible)renderHuman(avatar,dt,{aim:bout?bout.strike>0||nowDown('KeyF'):Boolean(equipped)&&!swimming&&!transfer&&!active,seated:inDriverSeat||Boolean(transferPose?.seated),swimming,air:!tower.inside(p)&&player.position.y>.8,talking:!$('conversation').hidden});
   for(const person of [companion,remoteAvatar,patient,staff,...locals.map(local=>local.model),...patrol.map(unit=>unit.mesh)]){
     if(person.visible&&Math.hypot(person.position.x-p.x,person.position.z-p.z)<55)renderHuman(person,dt);
   }
@@ -2951,11 +2993,11 @@ function frame(time){
     const door=!active&&safari.doorNear(position());
     const lift=!active&&!tower.riding()&&tower.onDeck(position());
     const callLift=!active&&tower.canCall(position());
-    $('mode').textContent=active?.aircraft?'FLIGHT · '+Math.round(position().y)+' m · W climb / Shift descend':transfer?(transferPose?.label||'Driver door'):active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
+    $('mode').textContent=bout?('BOXING · '+Math.ceil(bout.time)+'s · HP '+Math.max(0,bout.health)+' / '+Math.max(0,bout.rivalHealth)+' · Stamina '+Math.floor(bout.stamina)+(bout.windup?' · GUARD!':'')):active?.aircraft?'FLIGHT · '+Math.round(position().y)+' m · W climb / Shift descend':transfer?(transferPose?.label||'Driver door'):active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
     $('speed').textContent=active?Math.round(Math.abs(active.speed)*(active.boat?1.94384:3.6))+(active.boat?' kn':' km/h'):'';
     const entrance=venueDoor();
-    $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door&&!towerDoor&&!homeDoor&&!entrance);
-    $('action').textContent=race?'Race again · R':active?.aircraft?'Leave aircraft · E':nearby?.aircraft?'Board aircraft · E':homeDoor?(home.doorOpen()?'Close home door · E':'Open home door · E'):towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):entrance?(entrance.open?'Walk through doorway':'Open building door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
+    $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door&&!towerDoor&&!homeDoor&&!entrance&&!bout);
+    $('action').textContent=bout?'Leave ring · E':race?'Race again · R':active?.aircraft?'Leave aircraft · E':nearby?.aircraft?'Board aircraft · E':homeDoor?(home.doorOpen()?'Close home door · E':'Open home door · E'):towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):entrance?(entrance.open?'Walk through doorway':'Open building door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
     $('boost').textContent=active?'Brake':'Sprint';
     $('jump').hidden=Boolean(active);
     $('condition').hidden=!active||Boolean(race);
@@ -2970,8 +3012,8 @@ function frame(time){
     $('hold-partner').textContent=following?'Hold · Y':'Follow · Y';
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
     const foundry=foundryAction();
-    $('venue').hidden=paused||!(foundry||venue?.kind==='metro'||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
-    $('venue').textContent=foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':venue?.kind==='metro'?'Ride metro · F':'');
+    $('venue').hidden=paused||!(bout||foundry||venue?.kind==='metro'||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
+    $('venue').textContent=bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':venue?.kind==='metro'?'Ride metro · F':'');
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     const local=nearbyLocal();
     $('talk').hidden=paused||(!local&&!partnerNearby())||Boolean(active);
