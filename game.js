@@ -868,7 +868,9 @@ function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
       }
       box(boom,0,-.36,1.52,1.88,.37,.48,0x424d54);
       for(let i=-2;i<=2;i++)box(boom,i*.32,-.47,1.76,.22,.09,.23,0x707c81);
-      equipment={type:'bucket',boom,on:false};
+      const load=box(boom,0,-.14,1.53,1.53,.32,.36,0xa78c69);
+      load.visible=false;
+      equipment={type:'bucket',boom,load,on:false,loaded:false};
     }else{
       box(mesh,0,1.27,.89,1.6,.88,1.11,color);
       box(mesh,0,1.37,1.45,1.29,.36,.04,0x345365);
@@ -883,7 +885,7 @@ function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
         mesh.add(spray);
         const droplets=Array.from({length:16},()=>box(spray,0,0,0,.036,.04,.086,0x9bcce3,0x446772));
         spray.visible=false;
-        equipment={type:'spray',spray,droplets,on:false};
+        equipment={type:'spray',spray,droplets,on:false,water:100,nextPatch:0};
       }else{
         box(mesh,0,1.22,-.62,1.83,1.31,2.0,0x566f80);
         for(let i=-4;i<=4;i++)for(const x of [-.93,.93])
@@ -922,6 +924,28 @@ document.body.append(utilityButton);
 function toggleWorkEquipment(){
   const tool=active?.equipment;
   if(paused||!tool||active.robot?.enabled||active.airborne)return;
+  const stopped=Math.abs(active.speed)<1.6;
+  if(tool.type==='bucket'&&distanceTo(aggregateBay.x,aggregateBay.z)<4.2&&stopped&&!tool.loaded){
+    tool.loaded=true;
+    tool.on=true;
+    tool.load.visible=true;
+    sayCombat('Aggregate loaded · Deliver to Northline Aggregate Drop');
+    return;
+  }
+  if(tool.type==='bucket'&&distanceTo(aggregateDrop.x,aggregateDrop.z)<4.2&&stopped&&tool.loaded){
+    tool.loaded=false;
+    tool.on=false;
+    tool.load.visible=false;
+    recordLeisure('aggregateLoads',20,'Aggregate delivered · +20 credits');
+    return;
+  }
+  if(tool.type==='spray'&&distanceTo(waterFill.x,waterFill.z)<4.2&&stopped&&tool.water<99){
+    tool.water=100;
+    tool.on=false;
+    sayCombat('Water tank refilled');
+    return;
+  }
+  if(tool.type==='spray'&&!tool.water){sayCombat('Tank empty · Refill at Northline Water Fill');return;}
   tool.on=!tool.on;
   sayCombat(tool.type==='bucket'?(tool.on?'Loader bucket raised':'Loader bucket lowered'):(tool.on?'Water spray on':'Water spray off'));
 }
@@ -931,8 +955,18 @@ function updateWorkEquipment(car,dt,time){
   const on=car===active&&tool.on&&!car.robot?.enabled;
   if(tool.boom)tool.boom.rotation.x=T.MathUtils.lerp(tool.boom.rotation.x,on?-.65:0,1-Math.exp(-dt*6));
   if(tool.spray){
-    tool.spray.visible=on;
-    if(on)tool.droplets.forEach((drop,index)=>{
+    tool.spray.visible=on&&tool.water>0;
+    if(on&&dt>0&&tool.water>0){
+      tool.water=Math.max(0,tool.water-dt*6.5);
+      tool.nextPatch=Math.max(0,tool.nextPatch-dt);
+      const p=car.physics.position;
+      if(!tool.nextPatch&&Math.abs(car.speed)<13&&!car.airborne&&roadSurface(p.x,p.z)==='asphalt'){
+        markWetRoad(p.x-Math.sin(car.heading)*2.5,p.z-Math.cos(car.heading)*2.5);
+        tool.nextPatch=.36;
+      }
+      if(!tool.water){tool.on=false;sayCombat('Water tank empty');}
+    }
+    if(tool.spray.visible)tool.droplets.forEach((drop,index)=>{
       const age=(time*.0025+index*.131)%1;
       drop.position.set(((index%8)-3.5)*age*.31,.12+.36*age-.68*age*age,-age*2.9);
     });
@@ -1195,6 +1229,56 @@ for(const z of [-515,-815,-1090]){
 const worksGate={name:'Northline Works District',x:150,z:-515};
 const worksWorkshop={name:'Northline Machine Shop',x:211,z:-507};
 const worksDepot={name:'Northline Freight Depot',x:269,z:-529};
+const aggregateBay={name:'Northline Aggregate Bay',x:139,z:-526};
+const aggregateDrop={name:'Northline Aggregate Drop',x:259,z:-558};
+const waterFill={name:'Northline Water Fill',x:238,z:-550};
+for(const [site,color] of [[aggregateBay,0x8c7d61],[aggregateDrop,0x687b80],[waterFill,0x568b92]]){
+  box(scene,site.x,.065,site.z,7,.10,7,color);
+  for(const side of [-1,1])box(scene,site.x+side*3.3,.123,site.z,.12,.035,6.6,0xe9cc83);
+  sign(site.name,site.x,2.5,site.z-4.1,0,7);
+}
+for(const [x,z,radius] of [[139,-529,.85],[141,-529.2,.65],[137,-529,.66]]){
+  const heap=new T.Mesh(new T.ConeGeometry(radius,.83,9),material(0xa68a65));
+  heap.position.set(x,.44,z);
+  scene.add(heap);
+}
+const wetPatches=Array.from({length:48},()=>{
+  const surface=new T.Mesh(new T.CircleGeometry(2.2,12),new T.MeshBasicMaterial({
+    color:0x293f4c,transparent:true,opacity:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2
+  }));
+  surface.rotation.x=-Math.PI/2;
+  surface.visible=false;
+  scene.add(surface);
+  return {surface,x:0,z:0,life:0};
+});
+let nextWetPatch=0;
+function markWetRoad(x,z){
+  const patch=wetPatches[nextWetPatch];
+  nextWetPatch=(nextWetPatch+1)%wetPatches.length;
+  patch.x=x;
+  patch.z=z;
+  patch.life=26;
+  patch.surface.position.set(x,.105,z);
+  patch.surface.material.opacity=.29;
+  patch.surface.visible=true;
+}
+function localizedWetness(x,z){
+  let wet=0;
+  for(const patch of wetPatches){
+    if(!patch.life)continue;
+    const distance=Math.hypot(x-patch.x,z-patch.z);
+    if(distance<2.65)wet=Math.max(wet,(1-distance/2.65)*Math.min(1,patch.life/7));
+  }
+  return wet;
+}
+function tickRoadPatches(dt){
+  for(const patch of wetPatches){
+    if(!patch.life)continue;
+    patch.life=Math.max(0,patch.life-dt);
+    patch.surface.material.opacity=.29*Math.min(1,patch.life/7);
+    patch.surface.visible=patch.life>0;
+  }
+}
 const worksRoads=[[172,-515,126,12],[240,-535,12,52],[258,-558,88,12]];
 for(const [x,z,w,d] of worksRoads)box(scene,x,.056,z,w,.068,d,0x404a50);
 for(let x=131;x<236;x+=8)box(scene,x,.099,-515,3.6,.018,.15,0xe2c697);
@@ -1972,7 +2056,8 @@ function move(dt){
     orbit-=turn;
     car.physics.quaternion.setFromEuler(0,car.heading,0);
     car.physics.aabbNeedsUpdate=true;
-    const wetGrip=1-pavementWetness*(car.newTyres?.15:.37);
+    const moisture=Math.max(pavementWetness,.88*localizedWetness(car.physics.position.x,car.physics.position.z));
+    const wetGrip=1-moisture*(car.newTyres?.15:.37);
     const grip=handling.grip*wetGrip*(offRoad&&surface!=='asphalt'?1.16:1);
     const traction=1-Math.exp(-dt*(car.airborne?1.15:boost?grip*.52:grip));
     car.physics.velocity.x=T.MathUtils.lerp(car.physics.velocity.x,Math.sin(car.heading)*car.speed,traction);
@@ -2316,6 +2401,9 @@ const locations=[
   worksGate,
   worksWorkshop,
   worksDepot,
+  aggregateBay,
+  aggregateDrop,
+  waterFill,
   foundryService,
   hillPin,
   towerLocation,
@@ -3259,6 +3347,7 @@ try{
   const saved=JSON.parse(localStorage.getItem('metroverse-campaign'));
   if(saved){
     campaign.renovated=saved.renovated===true;
+    campaign.aggregateLoads=Math.max(0,Number(saved.aggregateLoads)||0);
     campaign.postcards=Array.isArray(saved.postcards)?postcards.filter(card=>saved.postcards.includes(card.id)).map(card=>card.id):[];
     for(const card of postcards)card.marker.visible=!campaign.postcards.includes(card.id);
     campaign.wreckLogged=saved.wreckLogged===true;
@@ -3484,7 +3573,8 @@ function refreshJournal(){
     'Wreck survey: '+(campaign.wreckLogged?'complete':'available at Sable Wreck Dive'),
     'Mini-golf best: '+(campaign.golfBest?campaign.golfBest+' strokes':'no score'),
     'Basketball: '+(campaign.basketsMade??0)+' baskets',
-    'Fishing: '+(campaign.fishCaught??0)+' catches'
+    'Fishing: '+(campaign.fishCaught??0)+' catches',
+    'Aggregate loads delivered: '+(campaign.aggregateLoads??0)
   ];
   journalList.replaceChildren();
   for(const row of rows){
@@ -3982,6 +4072,7 @@ function frame(time){
     tickSpeedTrap();
     tickAirport();
     tickCityBus(dt);
+    tickRoadPatches(dt);
     tickMetro(dt);
     tickLeisure(dt);
     tickGolf(dt);
@@ -4097,7 +4188,11 @@ function frame(time){
     car.mesh.rotation.x=car.pitch+car.bounce*.5;
   }
   utilityButton.hidden=paused||!active?.equipment||Boolean(active?.robot?.enabled);
-  utilityButton.textContent=active?.equipment?.type==='bucket'?'Loader bucket · K':'Water spray · K';
+  const workTool=active?.equipment;
+  utilityButton.textContent=workTool?.type==='bucket'?
+    (workTool.loaded?(distanceTo(aggregateDrop.x,aggregateDrop.z)<4.2?'Unload aggregate · K':'Loaded bucket · K'):
+      distanceTo(aggregateBay.x,aggregateBay.z)<4.2?'Load aggregate · K':'Loader bucket · K'):
+    workTool?.type==='spray'?(distanceTo(waterFill.x,waterFill.z)<4.2&&workTool.water<99?'Refill water · K':'Water '+Math.ceil(workTool.water)+'% · K'):'Water spray · K';
   transformButton.hidden=!active||Boolean(active.boat)||Boolean(active.aircraft)||Boolean(race)||paused;
   transformButton.textContent=active?.robot?.enabled?'Vehicle form · B':'Robot form · B';
   $('impact').style.opacity=String(Math.max(playerHit,active?.impact??0)*.9);
