@@ -1,6 +1,6 @@
 const numeric={ 'metroverse-character':[0,2], 'metroverse-mission':[0,6], 'metroverse-race-best':[0,100000],
   'metroverse-airtime':[0,100], 'hpx-speed-trap':[0,300],
-  ...Object.fromEntries(['vault','medical','duo','harbor','safari','tower','produce','cab','ridge','bluewater','runway'].map(k=>['metroverse-job-'+k,[0,100000]])) };
+  ...Object.fromEntries(['vault','medical','duo','harbor','safari','tower','produce','cab','ridge','bluewater','runway','northline'].map(k=>['metroverse-job-'+k,[0,100000]])) };
 const presets=['low','medium','performance','high','detail','cinematic'];
 const finite=(x,min,max)=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max;
 const species=['Apatosaurus','Triceratops','Tyrannosaurus','Stegosaurus','Parasaurolophus'];
