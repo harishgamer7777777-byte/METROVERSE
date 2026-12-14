@@ -3425,9 +3425,23 @@ function homePrompt(){
   if(active&&isRoadCar(active)&&active!==ambulance&&home.parked(position())&&Math.abs(active.speed)<.8)return 'park';
   if(home.atGarage(position()))return 'shutter';
   if(!active&&home.atBed(position()))return 'rest';
+  if(!active&&home.atKitchen(position()))return 'meal';
+  if(!active&&home.atShower(position()))return 'shower';
+  if(!active&&home.atTV(position()))return 'tv';
   return '';
 }
 function performHomeAction(action){
+  if(action==='tv'){
+    sayCombat(home.toggleTV()?'HPX News on':'TV off');
+    return;
+  }
+  if(action==='meal'||action==='shower'){
+    if(action==='meal')profile().energy=100;
+    else profile().hygiene=100;
+    saveCampaign();
+    sayCombat(action==='meal'?'Meal eaten · Energy restored':'Shower complete · Hygiene restored');
+    return;
+  }
   if(action==='shutter'){
     home.toggleGarage(position());
     return;
@@ -4547,7 +4561,7 @@ function frame(time){
     const treasure=castleTreasure();
     const outdoorActivity=treasure?'Open '+treasure.name+' chest · F':dog?'Pet '+dog.name+' · F':postcard?'Collect postcard · F':divePrompt()||golfPrompt()||leisurePrompt();
     $('venue').hidden=paused||!(outdoorActivity||bus||bout||foundry||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
-    $('venue').textContent=(jobPrompt?'':outdoorActivity)||bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':''));
+    $('venue').textContent=(jobPrompt?'':outdoorActivity)||bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':homeAction==='meal'?'Eat at home · F':homeAction==='shower'?'Use shower · F':homeAction==='tv'?'Switch TV · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':''));
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     const local=nearbyLocal();
     $('talk').hidden=paused||(!local&&!partnerNearby())||Boolean(active);
