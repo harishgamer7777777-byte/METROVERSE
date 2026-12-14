@@ -3037,7 +3037,95 @@ function resize(){
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
 }
-const daySky=new T.Color(0x95c8e7),nightSky=new T.Color(0x0d172d);
+const skyDome=new T.Mesh(new T.SphereGeometry(385,32,20),new T.ShaderMaterial({
+  side:T.BackSide,depthWrite:false,fog:false,
+  uniforms:{day:{value:1},haze:{value:0},sunDir:{value:new T.Vector3()},moonDir:{value:new T.Vector3()}},
+  vertexShader:`
+    varying vec3 direction;
+    void main(){
+      direction=position;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+    }
+  `,
+  fragmentShader:`
+    uniform float day;
+    uniform float haze;
+    uniform vec3 sunDir;
+    uniform vec3 moonDir;
+    varying vec3 direction;
+    void main(){
+      vec3 ray=normalize(direction);
+      float altitude=max(0.0,ray.y);
+      float solar=max(0.0,dot(ray,sunDir));
+      vec3 top=mix(vec3(.008,.014,.043),vec3(.12,.39,.69),day);
+      vec3 horizon=mix(vec3(.062,.086,.14),vec3(.69,.82,.91),day);
+      vec3 light=mix(horizon,top,pow(altitude,.42));
+      float twilight=1.0-smoothstep(.0,.34,abs(sunDir.y));
+      light+=vec3(.59,.19,.058)*twilight*pow(solar,7.0)*exp(-altitude*4.0);
+      light=mix(light,vec3(.38,.44,.51),haze*.53);
+      light+=vec3(1.0,.72,.36)*pow(solar,55.0)*.24*(1.0-haze);
+      light=mix(light,vec3(1.0,.87,.62),smoothstep(.99982,.99994,solar)*(1.0-haze));
+      float lunar=dot(ray,moonDir);
+      light+=vec3(.20,.28,.39)*pow(max(0.0,lunar),94.0)*.16*(1.0-day);
+      light=mix(light,vec3(.88,.91,.95),smoothstep(.99978,.99988,lunar)*(1.0-day)*(1.0-haze));
+      gl_FragColor=vec4(light,1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }
+  `
+}));
+skyDome.frustumCulled=false;
+skyDome.renderOrder=-100;
+scene.add(skyDome);
+const starPositions=[];
+for(let i=0;i<480;i++){
+  const y=.035+(Math.sin(i*87.917)*.5+.5)*.96;
+  const a=i*2.399963;
+  const r=Math.sqrt(1-y*y);
+  starPositions.push(Math.cos(a)*r*375,y*375,Math.sin(a)*r*375);
+}
+const starGeometry=new T.BufferGeometry();
+starGeometry.setAttribute('position',new T.Float32BufferAttribute(starPositions,3));
+const stars=new T.Points(starGeometry,new T.PointsMaterial({color:0xc9dbff,size:1.1,transparent:true,depthWrite:false,fog:false}));
+stars.frustumCulled=false;
+scene.add(stars);
+const neutralSun=new T.Color(0xfff1dc);
+const beachVisitors=[];
+for(const [index,spec] of [
+  [-232,59,'walk'],[-241,99,'walk'],[-226,106,'walk'],[-235,63,'sit'],
+  [-244,92,'sit'],[-221,100,'sit'],[-258,60,'swim'],[-263,106,'swim'],
+  [-233,108,'sit'],[-230,53,'walk']
+].entries()){
+  const [x,z,activity]=spec;
+  const person=avatar.clone(true);
+  dress(person,index%looks.length);
+  scene.add(person);
+  beachVisitors.push({person,x,z,activity});
+  if(activity==='sit'){
+    box(scene,x,.036,z,2.2,.045,1.15,[0xb77467,0x6c9aa7,0xd0ae7e][index%3]);
+  }
+}
+for(const [x,z,color] of [[-237,65,0xc57b65],[-241,95,0xbcb185],[-223,102,0x82a4aa],[-230,109,0xad8785]]){
+  box(scene,x,1.1,z,.085,2.2,.085,0x827767);
+  const shade=new T.Mesh(new T.ConeGeometry(2.05,.48,20),material(color));
+  shade.position.set(x,2.25,z);
+  scene.add(shade);
+}
+function updateBeach(dt,p){
+  const fair=hour>=7&&hour<21&&weather()!=='Rain';
+  for(const [i,{person,x,z,activity}] of beachVisitors.entries()){
+    person.visible=fair&&!indoors&&!race&&Math.hypot(p.x-x,p.z-z)<105;
+    if(!person.visible)continue;
+    const phase=hour*4+i*1.38;
+    const moving=activity!=='sit';
+    const swim=activity==='swim';
+    person.position.set(x+(swim?Math.sin(phase*.55)*2:0),swim?.06:.5,z+(moving?Math.sin(phase)*5:0));
+    person.rotation.y=activity==='sit'?-Math.PI/2:Math.cos(phase)>0?0:Math.PI;
+    person.rotation.x=swim?-.69:0;
+    for(const leg of [3,4])person.children[leg].rotation.x=moving?Math.sin(phase*9+leg*Math.PI)*.49:0;
+    renderHuman(person,dt,{seated:!moving,swimming:swim,talking:!moving});
+  }
+}
 let last=performance.now();
 let nextHud=0;
 const tripMeters=new WeakMap();
@@ -3097,18 +3185,25 @@ function frame(time){
   parcel.visible=job?.phase==='loot';
   consolePad.material.emissiveIntensity=job?.phase==='console'?2:.5;
   const p=position();
-  const daylight=T.MathUtils.smoothstep(Math.sin((hour-6)*Math.PI/12),-.25,.27);
-  scene.background=sky.copy(nightSky).lerp(daySky,daylight);
+  const angle=(hour-6)*Math.PI/12;
+  const daylight=T.MathUtils.smoothstep(Math.sin(angle),-.17,.33);
+  const solar=skyDome.material.uniforms.sunDir.value.set(Math.cos(angle),Math.sin(angle),-.24).normalize();
+  skyDome.material.uniforms.moonDir.value.copy(solar).negate();
+  skyDome.material.uniforms.day.value=daylight;
+  skyDome.material.uniforms.haze.value=weather()==='Clear'?0:weather()==='Fog'?.9:.63;
+  stars.material.opacity=(1-daylight)*(weather()==='Clear'?.82:.17);
+  stars.visible=stars.material.opacity>.05;
+  scene.fog.color.setRGB(.055+daylight*.52,.077+daylight*.59,.13+daylight*.66);
+  updateBeach(playing?dt:0,p);
   hemisphere.intensity=(.65+daylight*1.6)*(weather()==='Clear'?1:.79);
   scene.fog.near=weather()==='Fog'?32:75;
   scene.fog.far=weather()==='Fog'?120:weather()==='Rain'?185:255;
   $('weather-fx').hidden=weather()!=='Rain'||Boolean(indoors);
-  sun.intensity=daylight*2.6;
+  sun.intensity=daylight*2.7;
+  sun.color.setHex(0xffbd81).lerp(neutralSun,Math.min(1,Math.max(0,solar.y)*2.7));
   asphalt.roughness=.88-.4*pavementWetness;
-  if(renderer.shadowMap.enabled){
-    sun.target.position.set(p.x,0,p.z);
-    sun.position.set(p.x-39,70,p.z+28);
-  }
+  sun.target.position.set(p.x,0,p.z);
+  sun.position.set(p.x+solar.x*82,Math.max(11,solar.y*82),p.z+solar.z*82);
   windowMaterial.emissive.setHex(daylight<.45?0x9d632a:0x121b20);
   lamps[0].material.emissiveIntensity=1+4*(1-daylight);
   const inDriverSeat=isRoadCar(active)&&!transfer;
@@ -3249,6 +3344,8 @@ function frame(time){
     drawMap();
   }
   marker.scale.setScalar(1+Math.sin(time/245)*.05);
+  skyDome.position.copy(camera.position);
+  stars.position.copy(camera.position);
   renderer.render(scene,camera);
   requestAnimationFrame(frame);
 }
