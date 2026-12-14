@@ -217,13 +217,83 @@ windows.forEach(([x,y,z,w,h,d],index)=>{
 });
 scene.add(glass);
 dressStreets(scene,roads,layout);
-const transitStops=[[-73,8],[47,-8],[-33,48],[87,-48]];
-for(const [x,z] of transitStops){
+const transitStops=[
+  {name:'Cedar Bus Stop',x:-73,z:48,busZ:42.8},
+  {name:'Foundry Bus Stop',x:47,z:48,busZ:42.8},
+  {name:'East Avenue Bus Stop',x:87,z:-48,busZ:-42.8},
+  {name:'West End Bus Stop',x:-33,z:-48,busZ:-42.8}
+];
+for(const {x,z} of transitStops){
   box(scene,x,2.42,z,4.1,.14,1.65,0x5a7482);
   for(const dx of [-1.89,1.89])box(scene,x+dx,1.2,z,.11,2.4,.13,0x6e8491);
   box(scene,x,.52,z+.43,2.6,.14,.47,0x526b78);
   box(scene,x,1.36,z+.7,3.62,1.73,.09,0x668692);
   sign('CITY BUS STOP',x,2.71,z-.8,Math.PI,3.8);
+}
+const cityBus=new T.Group();
+scene.add(cityBus);
+box(cityBus,0,.97,0,2.45,1.43,8.7,0x3a7775);
+box(cityBus,0,2.03,0,2.43,.82,8.67,0xced9d3);
+box(cityBus,0,2.09,4.36,2.04,.53,.045,0x354e60);
+box(cityBus,0,2.54,0,2.49,.18,8.73,0x536674);
+for(const side of [-1,1]){
+  for(const z of [-2.55,2.65]){
+    const wheel=new T.Mesh(new T.CylinderGeometry(.50,.50,.22,16),material(0x202931));
+    wheel.rotation.z=Math.PI/2;
+    wheel.position.set(side*1.12,.47,z);
+    cityBus.add(wheel);
+  }
+  for(const z of [-3,-1.5,0,1.5,3])box(cityBus,side*1.224,2.04,z,.035,.52,1.23,0x476979);
+  box(cityBus,side*.81,.98,4.36,.32,.19,.05,0xffedb8,0x785a32);
+  box(cityBus,side*.88,.86,-4.36,.23,.18,.05,0xe15454,0x712329);
+}
+const busRoute=[
+  {x:-117.2,z:42.8},...transitStops.slice(0,2).map(stop=>({x:stop.x,z:stop.busZ,stop})),
+  {x:117.2,z:42.8},{x:117.2,z:-42.8},
+  ...transitStops.slice(2).map(stop=>({x:stop.x,z:stop.busZ,stop})),{x:-117.2,z:-42.8}
+];
+let busLeg=1,busWait=0,busAt=null,busRider=false;
+cityBus.position.set(busRoute[0].x,0,busRoute[0].z);
+function busPrompt(){
+  if(busRider)return busAt?'Get off at '+busAt.name+' · F':'On the bus · Next stop soon';
+  if(active||indoors||race||transfer||bout)return '';
+  const stop=transitStops.find(candidate=>distanceTo(candidate.x,candidate.z)<4.5);
+  return !stop?'':busAt===stop?'Board city bus · F':'Wait here for the city bus';
+}
+function useCityBus(){
+  if(!busRider&&(!busAt||busPrompt()!=='Board city bus · F'))return false;
+  if(busRider&&!busAt)return true;
+  busRider=!busRider;
+  if(!busRider)player.position.set(busAt.x,.52,busAt.z);
+  else orbit=cityBus.rotation.y;
+  player.velocity.setZero();
+  player.aabbNeedsUpdate=true;
+  return true;
+}
+function tickCityBus(dt){
+  if(busWait>0)busWait=Math.max(0,busWait-dt);
+  else{
+    busAt=null;
+    const target=busRoute[busLeg],p=cityBus.position;
+    const dx=target.x-p.x,dz=target.z-p.z,distance=Math.hypot(dx,dz);
+    if(distance>0){
+      const travel=Math.min(distance,dt*13);
+      cityBus.rotation.y=Math.atan2(dx,dz);
+      p.x+=dx*travel/distance;
+      p.z+=dz*travel/distance;
+    }
+    if(distance<=dt*13){
+      p.set(target.x,0,target.z);
+      busAt=target.stop??null;
+      busWait=busAt?6:0;
+      busLeg=(busLeg+1)%busRoute.length;
+    }
+  }
+  if(busRider){
+    player.position.set(cityBus.position.x,1.28,cityBus.position.z);
+    player.velocity.setZero();
+    player.aabbNeedsUpdate=true;
+  }
 }
 const tower=buildTower(scene,solid,body,C,box,sign);
 const home=buildHome(scene,solid,body,C,box,sign);
@@ -545,7 +615,7 @@ function tickVenueDoors(dt){
       door.leaf.position.x=T.MathUtils.lerp(door.leaf.position.x,door.x+(door.open?2.28:0),1-Math.exp(-dt*10));
     }
   }
-  if(active||race||transfer||bout)return;
+  if(active||race||transfer||bout||busRider)return;
   const venue=availableVenue();
   if(!venue?.entry)return;
   const door=indoors?venue.exit:venue.entry;
@@ -573,6 +643,7 @@ function tickVenueDoors(dt){
 }
 function useVenue(){
   if(paused||bout)return;
+  if(useCityBus())return;
   if(tower.riding())return;
   if(useFoundry())return;
   const homeAction=homePrompt();
@@ -1291,6 +1362,7 @@ function cancelTransfer(){
   transferPose=null;
 }
 function interact(){
+  if(busRider)return;
   if(bout&&!paused){finishBout('Left the ring');return;}
   if(paused||race||transfer||tower.riding())return;
   if(!active&&home.atEntry(position())){home.toggleEntry(position());return;}
@@ -1344,6 +1416,7 @@ function interact(){
   }
 }
 function reset(){
+  busRider=false;
   if(bout)finishBout('Bout ended');
   tower.reset();
   foundryTrial=null;
@@ -1718,6 +1791,7 @@ const locations=[
   ...forestLocations,
   marketPin,
   ...provingLocations,
+  ...transitStops,
   motorPark,
   airfield,
   apron,
@@ -2118,6 +2192,7 @@ function traceShot(weapon,shift,trace){
   trace.line.visible=true;
 }
 function fireWeapon(){
+  if(busRider)return;
   if(bout){boxingPunch();return;}
   if(paused||active||transfer||race||waterHere()||!equipped||cooldown||mapDialog.open||jobMenu.open||puzzle.open||garage.open)return;
   const weapon=arsenal[equipped];
@@ -2885,11 +2960,12 @@ function frame(time){
     tickVenueDoors(dt);
     world.broadphase.dirty=true;
     if(transfer)tickTransfer(dt);
-    else if(!tower.riding()&&(!race||race.time>=0))move(dt);
+    else if(!busRider&&!tower.riding()&&(!race||race.time>=0))move(dt);
     if(race)updateRace(dt);else updateJob(dt);
     tickBout(dt);
     tickSpeedTrap();
     tickAirport();
+    tickCityBus(dt);
     tickFoundry(dt);
     updatePatrol(dt);
     hour=(hour+dt/14)%24;
@@ -3060,8 +3136,9 @@ function frame(time){
     $('hold-partner').textContent=following?'Hold · Y':'Follow · Y';
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
     const foundry=foundryAction();
-    $('venue').hidden=paused||!(bout||foundry||venue?.kind==='metro'||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
-    $('venue').textContent=bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':venue?.kind==='metro'?'Ride metro · F':'');
+    const bus=busPrompt();
+    $('venue').hidden=paused||!(bus||bout||foundry||venue?.kind==='metro'||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
+    $('venue').textContent=bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':venue?.kind==='metro'?'Ride metro · F':''));
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     const local=nearbyLocal();
     $('talk').hidden=paused||(!local&&!partnerNearby())||Boolean(active);
