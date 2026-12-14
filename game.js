@@ -2,7 +2,7 @@ import * as T from 'three';
 import { exportSave, reviewSave, importSave } from './saves.js';
 import { proving, provingLocations, inProving, buildProving } from './proving-ground.js';
 import { phaseAt, signalAhead, buildSignals } from './traffic-signals.js';
-import { buildHome, housePin, bay } from './home.js';
+import { buildHome, housePin, bay, hillHomeOffset } from './home.js';
 import { buildTower, towerLocation, towerStops } from './tower.js';
 import { dressStreets, asphaltSurface } from './streetscape.js';
 import { cityPatrolZone, patrolSpawn, closestRoadNode, steerPatrol } from './road-pursuit.js';
@@ -11,7 +11,7 @@ import { createForest, forest, forestLocations, inForest, safariSpecies } from '
 import { buildCoast, coast, coastalLocations, isCoastal, isWater, steerBoat, renderCoast } from './marine.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createRoadCar, animateRoadCar, renderHuman, turnDriverDoor } from './models.js';
-import { createWildlife } from './wildlife.js';
+import { createWildlife, createStreetDogs } from './wildlife.js';
 import * as C from 'cannon-es';
 import { setupCoop } from './multiplayer.js';
 
@@ -823,7 +823,7 @@ function useVenue(){
   const homeAction=homePrompt();
   if(homeAction){performHomeAction(homeAction);return;}
   if(jobAction()){performJobAction();return;}
-  if(collectPostcard()||useDive()||useGolf()||useLeisure())return;
+  if(petStreetDog()||collectPostcard()||useDive()||useGolf()||useLeisure())return;
   if(!active&&tower.request(position()))return;
   const sighting=safariSpot();
   if(sighting){recordSighting(sighting);return;}
@@ -1759,11 +1759,14 @@ function beginTransfer(car,direction){
   if(Math.abs(car.speed)>1.6){sayCombat('Stop the car before using the driver door');return;}
   const from=direction==='exit'?driverSeat(car):player.position;
   const safe=(x,z)=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z)||airportContains(x,z))&&
-    !isWater(x,z)&&obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.22||
+    !isWater(x,z)&&obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<home.groundAt(x,z)+.22||
       Math.abs(x-mesh.position.x)>mesh.scale.x/2+.39||Math.abs(z-mesh.position.z)>mesh.scale.z/2+.39)&&
     cars.every(other=>other===car||Math.hypot(x-other.physics.position.x,z-other.physics.position.z)>1.62);
   const sequence=makeDriverTransfer(car,from,direction,safe);
   if(!sequence){sayCombat('Clear the driver side before opening the door');return;}
+  for(const step of sequence.steps){
+    if(step.to&&(step.type==='walk'||step.type==='rise'||step.to.y===.54))step.to.y+=home.groundAt(step.to.x,step.to.z);
+  }
   car.speed=0;
   car.physics.velocity.setZero();
   player.velocity.setZero();
@@ -1842,7 +1845,7 @@ function interact(){
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+.53) &&
       cars.every(car=>car===active||Math.hypot(x-car.physics.position.x,z-car.physics.position.z)>2.4));
     if(!spot)return;
-    player.position.set(spot.x,isWater(spot.x,spot.z)?-.42:.52,spot.z);
+    player.position.set(spot.x,isWater(spot.x,spot.z)?-.42:home.groundAt(spot.x,spot.z)+.52,spot.z);
     player.velocity.setZero();
     world.addBody(player);
     active.speed=0;
@@ -2141,7 +2144,7 @@ function updateAir(car,dt){
   car.airborne=airborne;
 }
 function roadSurface(x,z){
-  if(inForest(x,z))return Math.abs(z+80)<6.25?'gravel':'grass';
+  if(inForest(x,z))return home.groundAt(x,z)>.08?'concrete':Math.abs(z+80)<6.25?'gravel':'grass';
   if(isCoastal(x,z))return Math.abs(z-80)<5?'asphalt':'sand';
   if(inProving(x,z)){
     const paved=(Math.abs(x)<8.5||Math.abs(z+272)<6.5||Math.abs(x+47)<7.5&&Math.abs(z+254)<48||
@@ -2192,6 +2195,13 @@ function move(dt){
     const traction=1-Math.exp(-dt*(car.airborne?1.15:boost?grip*.52:grip));
     car.physics.velocity.x=T.MathUtils.lerp(car.physics.velocity.x,Math.sin(car.heading)*car.speed,traction);
     car.physics.velocity.z=T.MathUtils.lerp(car.physics.velocity.z,Math.cos(car.heading)*car.speed,traction);
+    const rampContact=world.contacts.find(({bi,bj,ni})=>
+      (bi===car.physics&&ni.y<-.72||bj===car.physics&&ni.y>.72)&&Math.abs(ni.y)<.993);
+    if(rampContact&&!car.airborne){
+      const n=rampContact.ni,v=car.physics.velocity;
+      const slopeSpeed=T.MathUtils.clamp(-(n.x*v.x+n.z*v.z)/n.y,-7,7);
+      v.y=T.MathUtils.lerp(v.y,slopeSpeed,1-Math.exp(-dt*10));
+    }
   }else{
     const x=Math.sin(orbit)*forward-Math.cos(orbit)*right;
     const z=Math.cos(orbit)*forward+Math.sin(orbit)*right;
@@ -2472,6 +2482,17 @@ function tickGolf(dt){
   }
 }
 const updateWildlife=createWildlife(scene,parkHabitat);
+const streetDogs=createStreetDogs(scene);
+function nearbyStreetDog(){
+  return !active&&!indoors&&!race&&!bout&&!busRider&&!metroRider?streetDogs.nearby(position()):null;
+}
+function petStreetDog(){
+  const dog=nearbyStreetDog();
+  if(!dog)return false;
+  streetDogs.pet(dog);
+  sayCombat(dog.name+' wags their tail');
+  return true;
+}
 const postcards=[
   {id:'cedar',name:'Cedar Market Postcard',x:marketPin.x,z:marketPin.z+8},
   {id:'tower',name:'Harborline Postcard',x:towerLocation.x,z:towerLocation.z},
@@ -2538,6 +2559,7 @@ const locations=[
   hillPin,
   towerLocation,
   housePin,
+  {name:'Hilltop Home Driveway',x:664.5,z:-78},
   {name:'Downtown Spawn',x:0,z:10},
   {name:'North Riverside',x:80,z:-80},
   {name:'East Avenue',x:58,z:0},
@@ -3318,8 +3340,13 @@ function performHomeAction(action){
 }
 try{
   const saved=JSON.parse(localStorage.getItem(parkingKey));
+  if(saved&&Math.abs(saved.x-24.5)<1.9&&Math.abs(saved.z+57)<2.2){
+    saved.x+=hillHomeOffset.x;
+    saved.z+=hillHomeOffset.z;
+  }
   if(saved&&home.parked(saved)&&[saved.x,saved.z,saved.heading,saved.color].every(Number.isFinite)){
     homeStoredCar=makeCar(saved.x,saved.z,saved.color,saved.heading,false,saved.variant);
+    homeStoredCar.physics.position.y=hillHomeOffset.y+homeStoredCar.rest;
     homeStoredCar.name=saved.name;
     if(Number.isFinite(saved.fuel))homeStoredCar.fuel=T.MathUtils.clamp(saved.fuel,0,100);
     homeStoredCar.condition=T.MathUtils.clamp(saved.condition||100,15,100);
@@ -3396,7 +3423,7 @@ function spawnVehicle(model){
   const p=position();
   const point=offsets.map(offset=>({x:p.x+Math.sin(orbit+offset)*3.15,z:p.z+Math.cos(orbit+offset)*3.15}))
     .find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<146||(inForest(x,z)&&Math.abs(z+80)<4)||inProving(x,z)||airportContains(x,z))&&
-      obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.1||Math.abs(x-mesh.position.x)>mesh.scale.x/2+1.6||
+      obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<home.groundAt(x,z)+.1||Math.abs(x-mesh.position.x)>mesh.scale.x/2+1.6||
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+1.6)&&
       cars.every(car=>car===garageVehicle||distanceTo(x,z,car.physics.position)>3.1));
   if(!point&&!model.aircraft){$('garage-status').textContent='There is no room beside you. Move into an open street.';return;}
@@ -3419,6 +3446,7 @@ function spawnVehicle(model){
   const vehicle=model.aircraft?makeAircraft(model,color):model.bike?makeBike(point.x,point.z,{...model,color},orbit):
     makeCar(point.x,point.z,color,orbit,false,model.variant);
   if(paint&&partnerNearby())addBond(1);
+  if(!model.aircraft)vehicle.physics.position.y=home.groundAt(point.x,point.z)+vehicle.rest+.18;
   vehicle.name=model.name;
   vehicle.modelSpec={color,variant:model.variant};
   vehicle.top=model.top;
@@ -4236,6 +4264,7 @@ function frame(time){
     if(boat.rider.visible){dress(boat.rider,Number($('character').value));renderHuman(boat.rider,dt,{seated:true});}
   }
   updateWildlife(playing?dt:0,position(),indoors||race);
+  streetDogs.update(playing?dt:0,position(),indoors||race);
   patient.visible=job?.phase==='patient'||job?.phase==='board';
   parcel.visible=job?.phase==='loot';
   consolePad.material.emissiveIntensity=job?.phase==='console'?2:.5;
@@ -4400,7 +4429,8 @@ function frame(time){
     const foundry=fuelPrompt()||foundryAction();
     const bus=metroPrompt()||busPrompt();
     const postcard=nearbyPostcard();
-    const outdoorActivity=postcard?'Collect postcard · F':divePrompt()||golfPrompt()||leisurePrompt();
+    const dog=nearbyStreetDog();
+    const outdoorActivity=dog?'Pet '+dog.name+' · F':postcard?'Collect postcard · F':divePrompt()||golfPrompt()||leisurePrompt();
     $('venue').hidden=paused||!(outdoorActivity||bus||bout||foundry||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
     $('venue').textContent=(jobPrompt?'':outdoorActivity)||bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':''));
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
