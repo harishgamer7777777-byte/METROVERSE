@@ -69,12 +69,14 @@ export function renderHuman(actor,dt,pose={}){
     const nose=oval(head,initial,0,-.009,.109,.022,.032,.032,fine);
     const lips=oval(head,mat(0x895550),0,-.053,.119,.032,.009,.012);
     const skin=[neck,skull,jaw,nose];
-    const brow=[],tufts=[];
+    const brow=[],tufts=[],irises=[];
+    const rearHair=oval(head,initial,0,-.047,-.084,.119,.159,.078,fine);
+    const braid=oval(head,initial,.068,-.166,-.119,.038,.16,.045,fine);
     const legs=[],arms=[];
     for(const side of [-1,1]){
       skin.push(oval(head,initial,side*.117,-.005,-.001,.023,.045,.027));
       oval(head,eyes,side*.042,.029,.1,.027,.013,.018);
-      oval(head,pupil,side*.042,.029,.116,.011,.011,.006);
+      irises.push(oval(head,pupil,side*.042,.029,.116,.011,.011,.006));
       brow.push(oval(head,initial,side*.042,.055,.106,.026,.006,.01));
       tufts.push(oval(head,initial,side*.077,.105,.051,.05,.069,.063));
       const hip=pivot(rig,side*.101,.282,-.004);
@@ -97,7 +99,7 @@ export function renderHuman(actor,dt,pose={}){
     }
     for(const old of actor.children.slice(0,8))old.visible=false;
     actor.add(rig);
-    model={rig,shirt,collar,hips,head,hair,brow,tufts,skin,arms,legs,lips,clock:0};
+    model={rig,shirt,collar,hips,head,hair,brow,tufts,skin,arms,legs,lips,skull,jaw,nose,irises,rearHair,braid,clock:0};
     actors.set(actor,model);
   }
   const old=actor.children;
@@ -108,6 +110,26 @@ export function renderHuman(actor,dt,pose={}){
   const collarColor=old[0].material.color.clone().multiplyScalar(.53).getHex();
   model.collar.material=mat(collarColor,.86);
   model.hair.material=hair;
+  model.rearHair.material=model.braid.material=hair;
+  const look=actor.userData.appearance??{};
+  const signature=[look.face,look.build,look.height,look.haircut,look.eyes,look.shape].join('/');
+  if(model.appearance!==signature){
+    model.appearance=signature;
+    const shapeId=look.shape??0,face=look.face??1,build=look.build??1;
+    model.rig.scale.set(build,look.height??1,.92+(build-1)*.40);
+    model.head.scale.set(face/build,1+(shapeId%4-1.5)*.035,1+(shapeId%3-1)*.07);
+    model.jaw.scale.set(.093+(shapeId%5)*.006,.071+(shapeId%3)*.008,.091);
+    model.nose.scale.set(.019+(shapeId%4)*.003,.028+(shapeId%5)*.003,.028+(shapeId%3)*.006);
+    model.hair.scale.y=look.haircut==='crop'?.078:look.haircut==='swept'?.133:.108;
+    model.rearHair.visible=['long','bob','braid'].includes(look.haircut);
+    model.rearHair.scale.y=look.haircut==='long'?.177:look.haircut==='bob'?.117:.106;
+    model.braid.visible=look.haircut==='braid';
+    for(const [index,iris] of model.irises.entries()){
+      iris.material=look.eyes?mat(look.eyes,.41):pupil;
+      iris.position.x=(index?1:-1)*(.039+(shapeId%6)*.0017);
+    }
+    model.lips.scale.x=.027+(shapeId%5)*.003;
+  }
   for(const mesh of [...model.brow,...model.tufts])mesh.material=hair;
   for(const mesh of model.skin)mesh.material=mat(skin,.76);
   model.clock+=dt;
