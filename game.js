@@ -2697,6 +2697,8 @@ function filterDestinations(){
 function selectWaypoint(location){
   waypoint=location;
   $('map-hint').textContent=location?'Waypoint set for '+location.name+'. Follow the mint square on your minimap.':'Choose a destination to mark it in mint on your minimap.';
+  if(location?.name===castlePin.name)$('map-hint').textContent='Follow Castle Ascent from the east end of Fernwild. The summit ramp rises 30 m.';
+  if(location?.name===housePin.name)$('map-hint').textContent='Follow Hilltop Home Driveway off the Fernwild trail and park at the entrance.';
   [...destinations.children].forEach((button,index)=>button.setAttribute('aria-pressed',String(locations[index]===location)));
   drawOverview();
 }
@@ -3449,8 +3451,9 @@ function performHomeAction(action){
   if(action==='rest'){
     profile().energy=100;
     profile().hygiene=100;
+    campaign.homeCheckpoint=true;
     saveCampaign();
-    sayCombat('Rested at home · progress saved');
+    sayCombat('Rested at home · Home return unlocked');
     return;
   }
   const car=active;
@@ -3502,6 +3505,38 @@ const garageAccess=model=>garageOverride||!garagePrice(model)||campaign.ownedVeh
 function garageBalance(){
   return 'Credits: '+campaign.credits+(garageOverride?' · Full garage access':'');
 }
+const favoriteVehicleLabel=document.createElement('label');
+favoriteVehicleLabel.textContent='Quick-spawn favourite';
+const favoriteVehicleSelect=document.createElement('select');
+favoriteVehicleSelect.setAttribute('aria-label','Favourite vehicle');
+const noFavorite=document.createElement('option');
+noFavorite.value='';
+noFavorite.textContent='Choose a favourite';
+favoriteVehicleSelect.append(noFavorite);
+for(const model of models){
+  const option=document.createElement('option');
+  option.value=option.textContent=model.name;
+  favoriteVehicleSelect.append(option);
+}
+favoriteVehicleLabel.append(favoriteVehicleSelect);
+const quickSpawn=document.createElement('button');
+quickSpawn.type='button';
+quickSpawn.textContent='Spawn favourite';
+$('garage-options').before(favoriteVehicleLabel,quickSpawn);
+favoriteVehicleSelect.onchange=()=>{
+  campaign.favoriteVehicle=favoriteVehicleSelect.value;
+  saveCampaign();
+  updateQuickSpawn();
+};
+quickSpawn.onclick=()=>{
+  const model=models.find(item=>item.name===campaign.favoriteVehicle);
+  if(model&&garageAccess(model))spawnVehicle(model);
+};
+function updateQuickSpawn(){
+  favoriteVehicleSelect.value=campaign.favoriteVehicle||'';
+  const model=models.find(item=>item.name===campaign.favoriteVehicle);
+  quickSpawn.disabled=!model||!garageAccess(model)||Boolean(indoors);
+}
 function openGarage(){
   if(metroRider||busRider||paused||active||transfer||race||garage.open)return;
   keys.clear();
@@ -3509,6 +3544,7 @@ function openGarage(){
   $('garage-status').textContent=indoors?.kind==='showroom'?'Showroom · Buy with credits. Spawn outside. '+garageBalance():indoors?'Go outside to spawn a vehicle.':garageBalance();
   $('garage-search').value='';
   filterGarage();
+  updateQuickSpawn();
   garage.showModal();
 }
 $('garage-button').onclick=openGarage;
@@ -3516,6 +3552,7 @@ $('garage-search').addEventListener('keydown',event=>{
   if(event.key!=='Enter'||event.target.value.trim().toLowerCase()!=='hash')return;
   event.preventDefault();
   garageOverride=true;
+  updateQuickSpawn();
   garageCategory.value='all';
   event.target.value='';
   $('garage-status').textContent=garageBalance();
@@ -3536,6 +3573,7 @@ function spawnVehicle(model){
     campaign.credits-=price;
     campaign.ownedVehicles.push(model.name);
     saveCampaign();
+    updateQuickSpawn();
     filterGarage();
     $('garage-status').textContent=model.name+' unlocked. Select it again to spawn. '+garageBalance();
     return;
@@ -3630,6 +3668,8 @@ try{
   const saved=JSON.parse(localStorage.getItem('metroverse-campaign'));
   if(saved){
     campaign.renovated=saved.renovated===true;
+    campaign.favoriteVehicle=models.some(model=>model.name===saved.favoriteVehicle)?saved.favoriteVehicle:'';
+    campaign.homeCheckpoint=saved.homeCheckpoint===true;
     campaign.castleTreasures=Array.isArray(saved.castleTreasures)?treasures.filter(item=>saved.castleTreasures.includes(item.id)).map(item=>item.id):[];
     campaign.aggregateLoads=Math.max(0,Number(saved.aggregateLoads)||0);
     campaign.postcards=Array.isArray(saved.postcards)?postcards.filter(card=>saved.postcards.includes(card.id)).map(card=>card.id):[];
@@ -3868,9 +3908,38 @@ function refreshJournal(){
     journalList.append(item);
   }
 }
+const missionRecap=document.createElement('details');
+const recapTitle=document.createElement('summary');
+recapTitle.textContent='Current job briefing';
+const recapText=document.createElement('p');
+missionRecap.append(recapTitle,recapText);
+const returnHomeButton=document.createElement('button');
+returnHomeButton.type='button';
+returnHomeButton.textContent='Return to hilltop home';
+returnHomeButton.onclick=()=>{
+  if(!campaign.homeCheckpoint||job||active||race||bout||transfer||wanted||busRider||metroRider)return;
+  indoors=null;
+  clearLeisure();
+  diving=false;
+  diveAir=30;
+  const x=664.5,z=-101.8;
+  player.position.set(x,home.groundAt(x,z)+.54,z);
+  player.velocity.setZero();
+  player.aabbNeedsUpdate=true;
+  orbit=Math.PI;
+  phone.close();
+  sayCombat('Back at the hilltop driveway');
+};
+$('phone-team').after(missionRecap,returnHomeButton);
 function openPhone(){
   if(paused||phone.open)return;
   refreshJournal();
+  missionRecap.hidden=!job;
+  missionRecap.open=false;
+  if(job)recapText.textContent=jobNames[job.kind]+' — '+stages[job.phase].detail;
+  returnHomeButton.hidden=!campaign.homeCheckpoint;
+  returnHomeButton.disabled=Boolean(job||active||race||bout||transfer||wanted||busRider||metroRider);
+  returnHomeButton.title=returnHomeButton.disabled?'Available on foot during free roam':'';
   keys.clear();
   pointerKeys.clear();
   const next=Math.floor(hour/6)+1;
@@ -4340,6 +4409,7 @@ function frame(time){
   pollController(playing);
   updateEngineSound(playing);
   if(playing){
+    if(position().y<-14&&!isWater(position().x,position().z)){reset();sayCombat('Recovered to downtown');}
     airNotice=Math.max(0,airNotice-dt);
     if(checkpoint&&!race&&!job){
       remaining=Math.max(0,remaining-dt);
