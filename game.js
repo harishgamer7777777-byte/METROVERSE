@@ -751,7 +751,7 @@ function useVenue(){
   const homeAction=homePrompt();
   if(homeAction){performHomeAction(homeAction);return;}
   if(jobAction()){performJobAction();return;}
-  if(useGolf()||useLeisure())return;
+  if(useDive()||useGolf()||useLeisure())return;
   if(!active&&tower.request(position()))return;
   const sighting=safariSpot();
   if(sighting){recordSighting(sighting);return;}
@@ -1028,6 +1028,33 @@ for(const side of [-1,1]){
 }
 cars.push(ambulance);
 const sea=buildCoast(scene,solid,body,C,sign);
+const diveSite={name:'Sable Wreck Dive',x:-310,z:90};
+const wreck=box(scene,-310,-4.08,90,4.2,1.24,7.8,0x746a59);
+wreck.rotation.z=.18;
+box(scene,-310,-3.39,90,1.9,.37,2.7,0x595f56);
+const diveMarker=new T.Mesh(new T.TorusGeometry(.48,.07,10,20),new T.MeshBasicMaterial({color:0x9ef5d6}));
+diveMarker.position.set(-310,-2.85,91);
+scene.add(diveMarker);
+let diving=false,diveAir=30;
+function divePrompt(){
+  if(active||indoors||race||busRider||metroRider||!waterHere())return '';
+  if(diving&&distanceTo(diveSite.x,91)<2.25&&player.position.y<-2.2&&!campaign.wreckLogged)return 'Log the wreck · F';
+  if(diving)return 'Surface · F · Air '+Math.ceil(diveAir)+' s';
+  return distanceTo(diveSite.x,diveSite.z)<27?'Dive below the surface · F':'';
+}
+function useDive(){
+  if(!divePrompt())return false;
+  if(diving&&distanceTo(diveSite.x,91)<2.25&&player.position.y<-2.2&&!campaign.wreckLogged){
+    campaign.wreckLogged=true;
+    campaign.credits+=25;
+    diveMarker.visible=false;
+    saveCampaign();
+    sayCombat('Wreck logged · +25 credits');
+  }else if(diving){diving=false;}
+  else if(diveAir>=25){diving=true;}
+  else sayCombat('Catch your breath at the surface');
+  return true;
+}
 buildProving(scene,(x,y,z,w,h,d,color)=>{
   if(z===-388&&w===192){
     solid(-94,y,z,4,h,d,color);
@@ -1209,6 +1236,8 @@ function transitClock(minutes){
 }
 const motorPark={name:'Foundry Motor Park',x:32,z:-186};
 const foundryService={name:'Foundry Service Bay',x:79,z:-215};
+const fernRally={name:'Fernwild Off-Road Rally',x:537,z:-80};
+const fernGates=[[537,-80],[582,-107],[631,-105],[668,-76],[632,-53],[566,-51],[537,-67]];
 const foundryGates=[[12,-183],[55,-183],[58,-207],[55,-231],[10,-231],[0,-207],[0,-183]];
 const motorRoads=[[29,-183,58,11],[58,-207,11,48],[29,-231,58,11],[68.5,-215,21,8]];
 for(const [x,z,w,d] of motorRoads)box(scene,x,.049,z,w,.025,d,0x3d464c);
@@ -1231,9 +1260,10 @@ foundryBeacon.visible=false;
 let foundryTrial=null,foundryBest=0;
 try{foundryBest=Number(localStorage.getItem('hpx-foundry-lap'))||0;}catch{}
 function foundryAction(){
-  if(!active||active.boat||race)return '';
-  if(foundryTrial)return 'Cancel Foundry lap · F';
+  if(!active||active.boat||active.aircraft||race)return '';
+  if(foundryTrial)return foundryTrial.fern?'Cancel Fernwild rally · F':'Cancel Foundry lap · F';
   if(distanceTo(foundryService.x,foundryService.z)<5)return 'Repair vehicle · F';
+  if(distanceTo(...fernGates[0])<5)return 'Start Fernwild rally · F';
   if(distanceTo(...foundryGates[0])<5)return 'Start Foundry time trial · F';
   return '';
 }
@@ -1247,24 +1277,38 @@ function useFoundry(){
     sayCombat(active.newTyres?'Repaired · Fresh tyres fitted':'Vehicle fully repaired');
     return true;
   }
-  foundryTrial={vehicle:active,gate:1,time:0};
-  sayCombat('Foundry time trial started');
+  const fern=distanceTo(...fernGates[0])<5;
+  foundryTrial={vehicle:active,gate:1,time:0,fern};
+  sayCombat(fern?'Fernwild rally started':'Foundry time trial started');
   return true;
 }
 function tickFoundry(dt){
   if(!foundryTrial)return;
-  if(active!==foundryTrial.vehicle||race||!inProving(position().x,position().z)){
+  if(active!==foundryTrial.vehicle||race||!(foundryTrial.fern?inForest:inProving)(position().x,position().z)){
     foundryTrial=null;foundryBeacon.visible=false;return;
   }
   const trial=foundryTrial;
   trial.time+=dt;
-  const gate=foundryGates[trial.gate%foundryGates.length];
+  const gates=trial.fern?fernGates:foundryGates;
+  const gate=gates[trial.gate%gates.length];
   foundryBeacon.position.set(gate[0],.18,gate[1]);
   foundryBeacon.visible=true;
   if(distanceTo(...gate)>=4.8)return;
   trial.gate++;
-  if(trial.gate<=foundryGates.length){
-    sayCombat('Foundry split '+(trial.gate-1)+' · '+trial.time.toFixed(2)+' s');
+  if(trial.gate<=gates.length){
+    sayCombat((trial.fern?'Fernwild split ':'Foundry split ')+(trial.gate-1)+' · '+trial.time.toFixed(2)+' s');
+    return;
+  }
+  if(trial.fern){
+    let best=trial.time;
+    try{
+      const key='hpx-fernwild-rally';
+      best=Math.min(Number(localStorage.getItem(key))||Infinity,trial.time);
+      localStorage.setItem(key,String(best));
+    }catch{}
+    sayCombat('Fernwild rally '+trial.time.toFixed(2)+' s · Best '+best.toFixed(2)+' s');
+    foundryTrial=null;
+    foundryBeacon.visible=false;
     return;
   }
   if(!foundryBest||trial.time<foundryBest){
@@ -1576,6 +1620,8 @@ function interact(){
   }
 }
 function reset(){
+  diving=false;
+  diveAir=30;
   metroRider=false;
   clearLeisure();
   golfRun=null;
@@ -1814,13 +1860,18 @@ function move(dt){
     const rate=(swimming?(boost?4.9:3.65):boost?8+profile().energy*.02+profile().fitness*.12:5.7)/Math.max(1,Math.hypot(x,z));
     const grounded=hasSupport(player,.48);
     if(swimming){
+      diveAir=T.MathUtils.clamp(diveAir+dt*(diving?-1:6),0,30);
+      if(diving&&!diveAir){diving=false;sayCombat('Low air · Surfacing');}
       const shore=T.MathUtils.smoothstep(player.position.x,coast.edge-4.5,coast.edge);
       const dock=player.position.x>-282&&player.position.x<coast.edge?
         T.MathUtils.smoothstep(8.2-Math.abs(player.position.z-80),0,4):0;
-      const target=-.57+Math.max(shore*.97,dock*1.34);
+      const target=diving?-2.72:-.57+Math.max(shore*.97,dock*1.34);
       player.velocity.y=T.MathUtils.clamp((target-player.position.y)*8,-3,dock>.4?5.2:4);
       if(jumpQueued&&Math.max(shore,dock)>.5)player.velocity.y=4;
-    }else if(jumpQueued&&grounded)player.velocity.y=6.9;
+    }else{
+      diving=false;
+      if(jumpQueued&&grounded)player.velocity.y=6.9;
+    }
     jumpQueued=false;
     const response=1-Math.exp(-dt*(swimming?7:grounded?25:6));
     player.velocity.x=T.MathUtils.lerp(player.velocity.x,x*rate,response);
@@ -2089,6 +2140,8 @@ const locations=[
   ...ramps,
   ...coastalLocations,
   ...forestLocations,
+  fernRally,
+  diveSite,
   marketPin,
   hoopCourt,
   fishingPier,
@@ -2950,6 +3003,8 @@ try{
   const saved=JSON.parse(localStorage.getItem('metroverse-campaign'));
   if(saved){
     campaign.renovated=saved.renovated===true;
+    campaign.wreckLogged=saved.wreckLogged===true;
+    diveMarker.visible=!campaign.wreckLogged;
     campaign.golfBest=Math.max(0,Number(saved.golfBest)||0);
     campaign.golfRounds=Math.max(0,Number(saved.golfRounds)||0);
     campaign.fishCaught=Math.max(0,Number(saved.fishCaught)||0);
@@ -3627,11 +3682,13 @@ function frame(time){
   skyDome.material.uniforms.haze.value=weather()==='Clear'?0:weather()==='Fog'?.9:.63;
   stars.material.opacity=(1-daylight)*(weather()==='Clear'?.82:.17);
   stars.visible=stars.material.opacity>.05;
-  scene.fog.color.setRGB(.055+daylight*.52,.077+daylight*.59,.13+daylight*.66);
+  if(diving)scene.fog.color.setHex(0x275d6d);
+  else scene.fog.color.setRGB(.055+daylight*.52,.077+daylight*.59,.13+daylight*.66);
   updateBeach(playing?dt:0,p);
   hemisphere.intensity=(.65+daylight*1.6)*(weather()==='Clear'?1:.79);
   scene.fog.near=weather()==='Fog'?32:75;
-  scene.fog.far=weather()==='Fog'?120:weather()==='Rain'?185:255;
+  scene.fog.far=diving?24:weather()==='Fog'?120:weather()==='Rain'?185:255;
+  if(diving)scene.fog.near=1;
   $('weather-fx').hidden=weather()!=='Rain'||Boolean(indoors);
   sun.intensity=daylight*2.7;
   sun.color.setHex(0xffbd81).lerp(neutralSun,Math.min(1,Math.max(0,solar.y)*2.7));
@@ -3694,7 +3751,7 @@ function frame(time){
   transformButton.hidden=!active||Boolean(active.boat)||Boolean(active.aircraft)||Boolean(race)||paused;
   transformButton.textContent=active?.robot?.enabled?'Vehicle form · B':'Robot form · B';
   $('impact').style.opacity=String(Math.max(playerHit,active?.impact??0)*.9);
-  const jumpHeight=Math.max(0,p.y-(active?.rest??.5));
+  const jumpHeight=diving?-2.6:Math.max(0,p.y-(active?.rest??.5));
   const faceView=view===2;
   const firstPerson=view===3;
   focus.set(p.x,(active?1.3:faceView?1.55:1.36)+jumpHeight,p.z);
@@ -3766,7 +3823,7 @@ function frame(time){
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
     const foundry=foundryAction();
     const bus=metroPrompt()||busPrompt();
-    const outdoorActivity=golfPrompt()||leisurePrompt();
+    const outdoorActivity=divePrompt()||golfPrompt()||leisurePrompt();
     $('venue').hidden=paused||!(outdoorActivity||bus||bout||foundry||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
     $('venue').textContent=(jobPrompt?'':outdoorActivity)||bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':''));
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
