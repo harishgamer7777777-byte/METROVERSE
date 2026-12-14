@@ -120,7 +120,8 @@ const venues = [
   {name:'Foundry Auto Showroom',x:60,z:100,doorX:60,doorZ:88,kind:'showroom',color:0x507782},
   {name:'Cedar Fruit Shop',x:-20,z:100,doorX:-20,doorZ:88,kind:'fruit',color:0x799760},
   {name:'Gripline Tyre Shop',x:100,z:60,doorX:100,doorZ:48,kind:'tyre',color:0x665d80},
-  {name:'Oakline Renovations',x:-100,z:60,doorX:-100,doorZ:48,kind:'renovation',color:0xa78563}
+  {name:'Oakline Renovations',x:-100,z:60,doorX:-100,doorZ:48,kind:'renovation',color:0xa78563},
+  {name:'Afterglow Music Lounge',x:-100,z:100,doorX:-100,doorZ:88,kind:'lounge',color:0x775680}
 ];
 function sign(text,x,y,z,rotation,width=13) {
   const canvas=document.createElement('canvas');
@@ -418,6 +419,17 @@ for(const [index,venue] of venues.entries()){
   for(const side of [-1,1])solid(x+side*9.5,2,z,.6,4,17,0x526884);
   sign(venue.name,x,3,z+8.17,Math.PI,10);
   box(scene,x,.025,z-5.6,4,.05,2,0x59c9ac);
+  if(venue.kind==='lounge'){
+    box(scene,x,.045,z+1,10,.075,8,0x392c55);
+    solid(x,.34,z+6,11,.68,3,0x4b4058);
+    for(const side of [-1,1]){
+      solid(x+side*6.2,.56,z+1,2.1,1.12,4.5,0x634969);
+      box(scene,x+side*4.6,2.48,z+6.4,.24,2.3,.24,0xd292e8,0x74548e);
+      box(scene,x+side*4.2,1.24,z+5.8,.65,1.12,.45,0x20202d);
+    }
+    for(let tile=-4;tile<=4;tile++)box(scene,x+tile*.9,.094,z+2,.72,.025,.72,0x9771ad,0x62416f);
+    sign('AFTERGLOW LIVE',x,2.45,z+8.16,Math.PI,9);
+  }
   if(venue.kind==='boxing'){
     box(scene,x,.09,z+2,8,.18,8,0x465985);
     for(const dx of [-4,4])for(const dz of [-2,6])box(scene,x+dx,.78,z+dz,.16,1.55,.16,0xc7d2d8);
@@ -652,7 +664,7 @@ function useVenue(){
   const homeAction=homePrompt();
   if(homeAction){performHomeAction(homeAction);return;}
   if(jobAction()){performJobAction();return;}
-  if(useLeisure())return;
+  if(useGolf()||useLeisure())return;
   if(!active&&tower.request(position()))return;
   const sighting=safariSpot();
   if(sighting){recordSighting(sighting);return;}
@@ -1484,6 +1496,8 @@ function interact(){
 }
 function reset(){
   clearLeisure();
+  golfRun=null;
+  golfBall.visible=false;
   busRider=false;
   if(bout)finishBout('Bout ended');
   tower.reset();
@@ -1928,6 +1942,63 @@ function tickLeisure(dt){
     }
   }
 }
+const golfGreen={name:'Sable Mini Golf',x:-219,z:111};
+const golfCup={x:-228,z:111};
+box(scene,-223.25,.041,111,12.5,.065,4.4,0x69875a);
+for(const z of [108.88,113.12])solid(-223.25,.16,z,12.4,.32,.18,0x93856c);
+box(scene,golfCup.x,.085,golfCup.z,.36,.025,.36,0x252c29);
+box(scene,golfCup.x,1.02,golfCup.z,.037,1.91,.038,0xe9e5d9);
+box(scene,golfCup.x+.25,1.8,golfCup.z,.5,.28,.044,0xd67e62);
+const golfBall=new T.Mesh(new T.SphereGeometry(.081,12,9),material(0xf1f2e9));
+scene.add(golfBall);
+golfBall.visible=false;
+let golfRun=null;
+function golfPrompt(){
+  if(active||indoors||race||transfer||bout||busRider||Math.hypot(position().x+223.25,position().z-111)>8)return '';
+  if(!golfRun)return distanceTo(golfGreen.x,golfGreen.z)<2?'Start mini golf · F':'';
+  if(golfRun.velocity.lengthSq()>.025)return 'Ball rolling';
+  return 'Putt toward flag · F · Power '+Math.round(golfRun.power*100)+'%';
+}
+function useGolf(){
+  if(!golfPrompt())return false;
+  if(!golfRun){
+    golfBall.position.set(golfGreen.x,.167,golfGreen.z);
+    golfBall.visible=true;
+    golfRun={strokes:0,elapsed:0,power:.1,velocity:new T.Vector2()};
+    sayCombat('Turn your view to aim. Press F near 65% power from the tee.');
+  }else if(golfRun.velocity.lengthSq()<=.025){
+    const speed=1.2+golfRun.power*10;
+    golfRun.velocity.set(Math.sin(orbit)*speed,Math.cos(orbit)*speed);
+    golfRun.strokes++;
+  }
+  return true;
+}
+function tickGolf(dt){
+  if(!golfRun)return;
+  if(!golfPrompt()){golfRun=null;golfBall.visible=false;return;}
+  const round=golfRun,ball=golfBall.position;
+  if(round.velocity.lengthSq()<=.025){
+    round.velocity.set(0,0);
+    round.elapsed+=dt;
+    round.power=.1+.9*(1-Math.cos(round.elapsed*4))/2;
+    return;
+  }
+  ball.x+=round.velocity.x*dt;
+  ball.z+=round.velocity.y*dt;
+  for(const [axis,min,max,key] of [['x',-229.4,-217.1,'x'],['z',109.03,112.97,'y']]){
+    if(ball[axis]<min||ball[axis]>max){
+      ball[axis]=T.MathUtils.clamp(ball[axis],min,max);
+      round.velocity[key]*=-.52;
+    }
+  }
+  round.velocity.multiplyScalar(Math.exp(-dt*.83));
+  if(Math.hypot(ball.x-golfCup.x,ball.z-golfCup.z)<.23&&round.velocity.length()<2.4){
+    campaign.golfBest=Math.min(campaign.golfBest||Infinity,round.strokes);
+    recordLeisure('golfRounds',8,'Holed in '+round.strokes+' · Best '+campaign.golfBest+' · +8 credits');
+    golfRun=null;
+    golfBall.visible=false;
+  }
+}
 const updateWildlife=createWildlife(scene,parkHabitat);
 const locations=[
   ...venues.filter(venue=>venue.owner===0),
@@ -1939,6 +2010,7 @@ const locations=[
   marketPin,
   hoopCourt,
   fishingPier,
+  golfGreen,
   ...provingLocations,
   ...transitStops,
   motorPark,
@@ -2796,6 +2868,8 @@ try{
   const saved=JSON.parse(localStorage.getItem('metroverse-campaign'));
   if(saved){
     campaign.renovated=saved.renovated===true;
+    campaign.golfBest=Math.max(0,Number(saved.golfBest)||0);
+    campaign.golfRounds=Math.max(0,Number(saved.golfRounds)||0);
     campaign.fishCaught=Math.max(0,Number(saved.fishCaught)||0);
     campaign.basketsMade=Math.max(0,Number(saved.basketsMade)||0);
     campaign.tyreVoucher=saved.tyreVoucher===true;
@@ -2965,6 +3039,41 @@ $('save-apply').onclick=()=>{
 };
 const forecast=['Fog','Clear','Overcast','Rain'];
 function weather(){return forecast[Math.floor(hour/6)%forecast.length];}
+const radioTracks=[
+  {name:'Harbor Ambient',tempo:.42,notes:[48,55,60,62,60,55,53,55],wave:'sine'},
+  {name:'Afterglow Pulse',tempo:.23,notes:[45,57,48,60,52,64,48,60],wave:'triangle'}
+];
+let radioStation=-1,radioStep=0,radioDelay=0;
+const radioButton=document.createElement('button');
+radioButton.type='button';
+radioButton.textContent='Radio · Off';
+radioButton.onclick=()=>{
+  radioStation=(radioStation+2)%(radioTracks.length+1)-1;
+  radioStep=0;
+  radioDelay=0;
+  radioButton.textContent='Radio · '+(radioTracks[radioStation]?.name??'Off');
+  if(radioStation<0)return;
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio)return;
+  try{audio??=new Audio();void audio.resume().catch(()=>{});}catch{}
+};
+$('phone-money').after(radioButton);
+function tickRadio(dt){
+  if(radioStation<0||!audio||audio.state!=='running')return;
+  radioDelay-=dt;
+  if(radioDelay>0)return;
+  const track=radioTracks[radioStation];
+  const time=audio.currentTime,osc=audio.createOscillator(),volume=audio.createGain();
+  osc.type=track.wave;
+  osc.frequency.value=440*2**((track.notes[radioStep++%track.notes.length]-69)/12);
+  volume.gain.setValueAtTime(.0001,time);
+  volume.gain.exponentialRampToValueAtTime(.023,time+.035);
+  volume.gain.exponentialRampToValueAtTime(.0001,time+track.tempo);
+  osc.connect(volume).connect(audio.destination);
+  osc.start(time);
+  osc.stop(time+track.tempo+.02);
+  radioDelay=track.tempo;
+}
 function openPhone(){
   if(paused||phone.open)return;
   keys.clear();
@@ -2977,7 +3086,7 @@ function openPhone(){
   const completed=Object.keys(jobNames).filter(jobCleared).length;
   const chapter=nextChapterTask()?.chapter;
   $('phone-money').textContent='Credits '+campaign.credits+' · Jobs '+completed+'/'+Object.keys(jobNames).length+
-    (chapter?' · Chapter '+(chapters.indexOf(chapter)+1)+'/5':' · Story complete')+' · Baskets '+(campaign.basketsMade??0)+' · Fish '+(campaign.fishCaught??0);
+    (chapter?' · Chapter '+(chapters.indexOf(chapter)+1)+'/5':' · Story complete')+' · Baskets '+(campaign.basketsMade??0)+' · Fish '+(campaign.fishCaught??0)+' · Golf best '+(campaign.golfBest||'—');
   $('phone-safari').textContent='Field guide · '+(recorded.size?[...recorded].join(', '):'No sightings logged');
   $('phone-memory').textContent=campaign.memory?'Origin choice: '+campaign.memory:'Choose how your partnership began. This changes partner dialogue.';
   phone.showModal();
@@ -3071,7 +3180,7 @@ function tickBout(dt){
   finishBout(win?'Bout won · +30 credits':b.health>0&&b.score===b.rivalScore?'Bout drawn':'Bout lost');
 }
 const activityList={
-  boxing:[],showroom:[],
+  boxing:[],showroom:[],lounge:[{name:'Enjoy the lounge and recharge',cost:12,energy:25,bond:5}],
   fruit:[{name:'Buy a fruit basket',cost:8,energy:22}],
   tyre:[{name:'Buy a tyre service voucher',cost:15,tyres:true}],
   renovation:[{name:'Refurnish the upstairs bedroom',cost:25,renovate:true}],
@@ -3391,6 +3500,8 @@ function frame(time){
     tickAirport();
     tickCityBus(dt);
     tickLeisure(dt);
+    tickGolf(dt);
+    tickRadio(dt);
     if(active&&Number.isFinite(active.speed))tripMeters.set(active,(tripMeters.get(active)??0)+Math.abs(active.speed)*dt);
     tickFoundry(dt);
     updatePatrol(dt);
@@ -3572,7 +3683,7 @@ function frame(time){
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
     const foundry=foundryAction();
     const bus=busPrompt();
-    const outdoorActivity=leisurePrompt();
+    const outdoorActivity=golfPrompt()||leisurePrompt();
     $('venue').hidden=paused||!(outdoorActivity||bus||bout||foundry||venue?.kind==='metro'||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
     $('venue').textContent=(jobPrompt?'':outdoorActivity)||bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':venue?.kind==='metro'?'Ride metro · F':''));
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
