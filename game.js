@@ -652,6 +652,7 @@ function useVenue(){
   const homeAction=homePrompt();
   if(homeAction){performHomeAction(homeAction);return;}
   if(jobAction()){performJobAction();return;}
+  if(useLeisure())return;
   if(!active&&tower.request(position()))return;
   const sighting=safariSpot();
   if(sighting){recordSighting(sighting);return;}
@@ -1443,6 +1444,7 @@ function interact(){
   }
 }
 function reset(){
+  clearLeisure();
   busRider=false;
   if(bout)finishBout('Bout ended');
   tower.reset();
@@ -1808,6 +1810,85 @@ for(const side of [-1,1])for(const row of [-1,0,1]){
   for(let i=0;i<3;i++)box(scene,x+(i-1)*.65,1.20,z,.52,.22,.49,0x829356);
 }
 sign('CEDAR PARK MARKET',marketPin.x,2.6,marketPin.z+9,0,9);
+const hoopCourt={name:'Cedar Half Court',x:marketPin.x,z:marketPin.z-10};
+const fishingPier={name:'Sable Fishing Pier',x:-268,z:80};
+box(scene,hoopCourt.x,.192,hoopCourt.z,5,.045,5,0x577d77);
+box(scene,hoopCourt.x,1.5,hoopCourt.z-2.1,.12,3,.12,0x667782);
+box(scene,hoopCourt.x,2.48,hoopCourt.z-1.99,1.59,.86,.12,0xecdfc7);
+const hoop=new T.Mesh(new T.TorusGeometry(.28,.027,8,24),material(0xe88347));
+hoop.rotation.x=-Math.PI/2;
+hoop.position.set(hoopCourt.x,2.02,hoopCourt.z-1.62);
+scene.add(hoop);
+const sportBall=new T.Mesh(new T.SphereGeometry(.13,14,10),material(0xbb6637));
+const fishingFloat=new T.Mesh(new T.SphereGeometry(.125,10,8),material(0xe87962));
+scene.add(sportBall,fishingFloat);
+sportBall.visible=fishingFloat.visible=false;
+let leisure=null;
+function leisurePrompt(){
+  if(active||indoors||race||transfer||bout||busRider)return '';
+  if(leisure?.type==='shot')return '';
+  if(leisure?.type==='aim')return 'Shoot ball · F · Power '+Math.round(100*leisure.power)+'%';
+  if(leisure?.type==='fish')return leisure.biting?'Fish biting! Reel in · F':'Fishing · Wait for the float';
+  if(distanceTo(hoopCourt.x,hoopCourt.z)<2)return 'Pick up basketball · F';
+  if(distanceTo(fishingPier.x,fishingPier.z)<3)return 'Cast fishing line · F';
+  return '';
+}
+function clearLeisure(){
+  leisure=null;
+  sportBall.visible=fishingFloat.visible=false;
+}
+function recordLeisure(key,reward,message){
+  campaign[key]=(Number(campaign[key])||0)+1;
+  campaign.credits+=reward;
+  saveCampaign();
+  sayCombat(message);
+}
+function useLeisure(){
+  if(!leisurePrompt())return false;
+  if(leisure?.type==='aim'){
+    const p=player.position;
+    leisure={type:'shot',time:0,origin:new T.Vector3(p.x,1.37,p.z),power:leisure.power};
+    sportBall.visible=true;
+  }else if(leisure?.type==='fish'){
+    if(leisure.biting){
+      recordLeisure('fishCaught',5,'Catch logged · +5 credits');
+      clearLeisure();
+    }else sayCombat('Watch for the float to dip');
+  }else if(distanceTo(hoopCourt.x,hoopCourt.z)<2){
+    leisure={type:'aim',time:0,power:0};
+    sayCombat('Shoot near 70% power');
+  }else{
+    leisure={type:'fish',time:0,biteAt:2.6+Math.random()*2.8,biting:false};
+    fishingFloat.position.set(-274,.02,84.9);
+    fishingFloat.visible=true;
+  }
+  return true;
+}
+function tickLeisure(dt){
+  if(!leisure)return;
+  const state=leisure;
+  const anchor=state.type==='fish'?fishingPier:hoopCourt;
+  if(active||indoors||race||distanceTo(anchor.x,anchor.z)>5){clearLeisure();return;}
+  state.time+=dt;
+  if(state.type==='aim')state.power=(1-Math.cos(state.time*5))/2;
+  if(state.type==='fish'){
+    state.biting=state.time>=state.biteAt;
+    fishingFloat.position.y=(state.biting?-.13:.02)+.055*Math.sin(state.time*8);
+    if(state.time>state.biteAt+1.2){sayCombat('The fish got away');clearLeisure();}
+  }
+  if(state.type==='shot'){
+    const t=Math.min(1,state.time/.83);
+    const error=(state.power-.7)*1.55;
+    sportBall.position.copy(state.origin).lerp(hoop.position,t);
+    sportBall.position.x+=error*t;
+    sportBall.position.y+=Math.sin(t*Math.PI)*1.24;
+    if(t===1){
+      if(Math.abs(error)<.18)recordLeisure('basketsMade',3,'Basket scored · +3 credits');
+      else sayCombat('Missed the basket');
+      clearLeisure();
+    }
+  }
+}
 const updateWildlife=createWildlife(scene,parkHabitat);
 const locations=[
   ...venues.filter(venue=>venue.owner===0),
@@ -1817,6 +1898,8 @@ const locations=[
   ...coastalLocations,
   ...forestLocations,
   marketPin,
+  hoopCourt,
+  fishingPier,
   ...provingLocations,
   ...transitStops,
   motorPark,
@@ -2599,6 +2682,8 @@ try{
   const saved=JSON.parse(localStorage.getItem('metroverse-campaign'));
   if(saved){
     campaign.renovated=saved.renovated===true;
+    campaign.fishCaught=Math.max(0,Number(saved.fishCaught)||0);
+    campaign.basketsMade=Math.max(0,Number(saved.basketsMade)||0);
     campaign.tyreVoucher=saved.tyreVoucher===true;
     campaign.ownedVehicles=Array.isArray(saved.ownedVehicles)?models.filter(model=>saved.ownedVehicles.includes(model.name)).map(model=>model.name):[];
     campaign.bond=T.MathUtils.clamp(Number(saved.bond)||0,0,100);
@@ -2773,7 +2858,11 @@ function openPhone(){
   $('phone-team').textContent=looks[lead].name+' · '+(partnerIndex()===null?'Solo':bondName()+' · Bond '+campaign.bond+'/100 · '+(following?'Partner following':'Partner holding'));
   $('phone-condition').textContent='Energy '+Math.ceil(stats.energy)+'% · Hygiene '+Math.ceil(stats.hygiene)+'% · Fitness '+stats.fitness;
   $('phone-weather').textContent='Westfield flights every 2 hours · Metro every 30 minutes | Now '+weather()+' · '+forecast[next%4]+' forecast at '+String(next*6%24).padStart(2,'0')+':00';
-  $('phone-money').textContent='Credits '+campaign.credits;
+  const completed=Object.keys(jobNames).filter(kind=>{
+    try{return Number(localStorage.getItem('metroverse-job-'+kind))>0;}catch{return false;}
+  }).length;
+  $('phone-money').textContent='Credits '+campaign.credits+' · Jobs '+completed+'/'+Object.keys(jobNames).length+
+    ' · Baskets '+(campaign.basketsMade??0)+' · Fish '+(campaign.fishCaught??0);
   $('phone-safari').textContent='Field guide · '+(recorded.size?[...recorded].join(', '):'No sightings logged');
   $('phone-memory').textContent=campaign.memory?'Origin choice: '+campaign.memory:'Choose how your partnership began. This changes partner dialogue.';
   phone.showModal();
@@ -3039,7 +3128,7 @@ function resize(){
 }
 const skyDome=new T.Mesh(new T.SphereGeometry(385,32,20),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,fog:false,
-  uniforms:{day:{value:1},haze:{value:0},sunDir:{value:new T.Vector3()},moonDir:{value:new T.Vector3()}},
+  uniforms:{day:{value:1},haze:{value:0},cloudClock:{value:0},cloudCover:{value:0},sunDir:{value:new T.Vector3()},moonDir:{value:new T.Vector3()}},
   vertexShader:`
     varying vec3 direction;
     void main(){
@@ -3050,6 +3139,8 @@ const skyDome=new T.Mesh(new T.SphereGeometry(385,32,20),new T.ShaderMaterial({
   fragmentShader:`
     uniform float day;
     uniform float haze;
+    uniform float cloudClock;
+    uniform float cloudCover;
     uniform vec3 sunDir;
     uniform vec3 moonDir;
     varying vec3 direction;
@@ -3068,6 +3159,14 @@ const skyDome=new T.Mesh(new T.SphereGeometry(385,32,20),new T.ShaderMaterial({
       float lunar=dot(ray,moonDir);
       light+=vec3(.20,.28,.39)*pow(max(0.0,lunar),94.0)*.16*(1.0-day);
       light=mix(light,vec3(.88,.91,.95),smoothstep(.99978,.99988,lunar)*(1.0-day)*(1.0-haze));
+      vec2 drift=ray.xz/(max(.06,altitude)+.27)+vec2(cloudClock*.009,cloudClock*.002);
+      float shapes=sin(drift.x*3.1+sin(drift.y*2.7))*.46+
+        sin(drift.y*5.2-drift.x*2.05)*.31+
+        sin(drift.x*8.2+drift.y*6.7)*.14+
+        sin(drift.x*14.8-drift.y*10.4)*.09;
+      float clouds=smoothstep(.35-cloudCover*.66,.67-cloudCover*.55,shapes)*smoothstep(.02,.14,altitude);
+      vec3 cloudTone=mix(vec3(.035,.049,.079),mix(vec3(.76,.81,.85),vec3(.34,.39,.46),cloudCover),day);
+      light=mix(light,cloudTone,clouds*.86);
       gl_FragColor=vec4(light,1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -3153,6 +3252,7 @@ function frame(time){
     tickSpeedTrap();
     tickAirport();
     tickCityBus(dt);
+    tickLeisure(dt);
     if(active&&Number.isFinite(active.speed))tripMeters.set(active,(tripMeters.get(active)??0)+Math.abs(active.speed)*dt);
     tickFoundry(dt);
     updatePatrol(dt);
@@ -3190,6 +3290,8 @@ function frame(time){
   const solar=skyDome.material.uniforms.sunDir.value.set(Math.cos(angle),Math.sin(angle),-.24).normalize();
   skyDome.material.uniforms.moonDir.value.copy(solar).negate();
   skyDome.material.uniforms.day.value=daylight;
+  skyDome.material.uniforms.cloudClock.value=hour*14;
+  skyDome.material.uniforms.cloudCover.value=weather()==='Rain'?.86:weather()==='Overcast'?.65:weather()==='Fog'?.44:.14;
   skyDome.material.uniforms.haze.value=weather()==='Clear'?0:weather()==='Fog'?.9:.63;
   stars.material.opacity=(1-daylight)*(weather()==='Clear'?.82:.17);
   stars.visible=stars.material.opacity>.05;
@@ -3332,8 +3434,9 @@ function frame(time){
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
     const foundry=foundryAction();
     const bus=busPrompt();
-    $('venue').hidden=paused||!(bus||bout||foundry||venue?.kind==='metro'||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
-    $('venue').textContent=bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':venue?.kind==='metro'?'Ride metro · F':''));
+    const outdoorActivity=leisurePrompt();
+    $('venue').hidden=paused||!(outdoorActivity||bus||bout||foundry||venue?.kind==='metro'||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
+    $('venue').textContent=(jobPrompt?'':outdoorActivity)||bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':venue?.kind==='metro'?'Ride metro · F':''));
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     const local=nearbyLocal();
     $('talk').hidden=paused||(!local&&!partnerNearby())||Boolean(active);
