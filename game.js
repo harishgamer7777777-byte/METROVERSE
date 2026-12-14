@@ -77,6 +77,7 @@ const windows = [];
 const layout = [];
 const stripes = [];
 const lamps=[];
+let pavementWetness=0;
 const roads = [-120,-80,-40,0,40,80,120];
 const paintSignals=buildSignals(scene,box,roads);
 const asphalt=asphaltSurface(),roadPlane=new T.PlaneGeometry(13,300);
@@ -216,6 +217,14 @@ windows.forEach(([x,y,z,w,h,d],index)=>{
 });
 scene.add(glass);
 dressStreets(scene,roads,layout);
+const transitStops=[[-73,8],[47,-8],[-33,48],[87,-48]];
+for(const [x,z] of transitStops){
+  box(scene,x,2.42,z,4.1,.14,1.65,0x5a7482);
+  for(const dx of [-1.89,1.89])box(scene,x+dx,1.2,z,.11,2.4,.13,0x6e8491);
+  box(scene,x,.52,z+.43,2.6,.14,.47,0x526b78);
+  box(scene,x,1.36,z+.7,3.62,1.73,.09,0x668692);
+  sign('CITY BUS STOP',x,2.71,z-.8,Math.PI,3.8);
+}
 const tower=buildTower(scene,solid,body,C,box,sign);
 const home=buildHome(scene,solid,body,C,box,sign);
 
@@ -473,6 +482,19 @@ function updateLocals(dt){
     const {model,x,z,home,radius,phase}=local;
     model.visible=local.downUntil<=localTime&&!race&&home===indoors&&Math.abs(x-p.x)<52&&Math.abs(z-p.z)<52;
     if(!model.visible)continue;
+    if(!home&&radius){
+      if(weather()==='Rain'&&!local.umbrella){
+        const cover=new T.Group();
+        cover.position.set(.24,1.35,0);
+        const canopy=new T.Mesh(new T.ConeGeometry(.59,.22,12),material(0x455a70));
+        canopy.position.y=.27;
+        cover.add(canopy);
+        box(cover,0,.01,0,.035,.5,.035,0x394651);
+        model.add(cover);
+        local.umbrella=cover;
+      }
+      if(local.umbrella)local.umbrella.visible=weather()==='Rain';
+    }
     let dx=0,dz=0;
     if(radius){
       const t=(localTime*1.35+phase*7)%(radius*8);
@@ -1499,6 +1521,24 @@ function updateAir(car,dt){
   }else car.airTime=0;
   car.airborne=airborne;
 }
+function roadSurface(x,z){
+  if(inForest(x,z))return Math.abs(z+80)<6.25?'gravel':'grass';
+  if(isCoastal(x,z))return Math.abs(z-80)<5?'asphalt':'sand';
+  if(inProving(x,z)){
+    const paved=(Math.abs(x)<8.5||Math.abs(z+272)<6.5||Math.abs(x+47)<7.5&&Math.abs(z+254)<48||
+      Math.hypot(x-48,z+266)<31||motorRoads.some(([rx,rz,w,d])=>Math.abs(x-rx)<w/2&&Math.abs(z-rz)<d/2));
+    return paved?'asphalt':'grass';
+  }
+  if(airportContains(x,z))return Math.abs(x+78)<11?'asphalt':'grass';
+  return roads.some(road=>Math.abs(x-road)<6.6||Math.abs(z-road)<6.6)?'asphalt':'concrete';
+}
+const surfaceHandling={
+  asphalt:{speed:1,grip:9,resistance:0},
+  concrete:{speed:.88,grip:7.6,resistance:.13},
+  gravel:{speed:.81,grip:5.5,resistance:.32},
+  grass:{speed:.65,grip:4.3,resistance:.57},
+  sand:{speed:.60,grip:3.5,resistance:.72}
+};
 function move(dt){
   const forward=Number(nowDown('KeyW','ArrowUp'))-Number(nowDown('KeyS','ArrowDown'));
   const right=Number(nowDown('KeyD','ArrowRight'))-Number(nowDown('KeyA','ArrowLeft'));
@@ -1511,16 +1551,23 @@ function move(dt){
   }else if(active){
     const car=active;
     const onGrass=race&&Math.hypot(car.physics.position.x/trackX,(car.physics.position.z-trackZ)/trackDepth)<.73;
-    const maxSpeed=onGrass?9:car.top*(.63+.37*car.condition/100);
+    const surface=onGrass?'grass':race?'asphalt':roadSurface(car.physics.position.x,car.physics.position.z);
+    const handling=surfaceHandling[surface];
+    const offRoad=['dirt','rally','utility'].includes(car.modelSpec?.variant);
+    car.surface=surface;
+    const groundLimit=offRoad&&surface!=='asphalt'?Math.min(1,handling.speed+.13):handling.speed;
+    const maxSpeed=onGrass?9:car.top*groundLimit*(.63+.37*car.condition/100);
     car.speed=T.MathUtils.clamp(car.speed+forward*dt*car.accel*(car.airborne?.12:1),-8,maxSpeed);
-    car.speed*=Math.exp(-dt*(boost?8:forward ? .32 : 1.45));
+    car.speed*=Math.exp(-dt*(boost?7:forward?.32+handling.resistance:1.13+handling.resistance));
     car.steer=T.MathUtils.lerp(car.steer,right,1-Math.exp(-dt*15));
     const turn=car.steer*dt*(car.airborne?.44:car.steeringRate)*T.MathUtils.clamp(car.speed/4,-1,1)*(1-.27*Math.abs(car.speed)/27);
     car.heading-=turn;
     orbit-=turn;
     car.physics.quaternion.setFromEuler(0,car.heading,0);
     car.physics.aabbNeedsUpdate=true;
-    const traction=1-Math.exp(-dt*(car.airborne?1.15:boost?14:onGrass?4:weather()==='Rain'?(car.newTyres?7:5.5):8));
+    const wetGrip=1-pavementWetness*(car.newTyres?.15:.37);
+    const grip=handling.grip*wetGrip*(offRoad&&surface!=='asphalt'?1.16:1);
+    const traction=1-Math.exp(-dt*(car.airborne?1.15:boost?grip*.52:grip));
     car.physics.velocity.x=T.MathUtils.lerp(car.physics.velocity.x,Math.sin(car.heading)*car.speed,traction);
     car.physics.velocity.z=T.MathUtils.lerp(car.physics.velocity.z,Math.cos(car.heading)*car.speed,traction);
   }else{
@@ -2846,6 +2893,7 @@ function frame(time){
     tickFoundry(dt);
     updatePatrol(dt);
     hour=(hour+dt/14)%24;
+    pavementWetness=T.MathUtils.lerp(pavementWetness,weather()==='Rain'?1:0,1-Math.exp(-dt*(weather()==='Rain'?.12:.026)));
   }
   updateLocals(playing?dt:0);
   updateTeam(playing?dt:0);
@@ -2880,7 +2928,7 @@ function frame(time){
   scene.fog.far=weather()==='Fog'?120:weather()==='Rain'?185:255;
   $('weather-fx').hidden=weather()!=='Rain'||Boolean(indoors);
   sun.intensity=daylight*2.6;
-  asphalt.roughness=weather()==='Rain'?.48:.88;
+  asphalt.roughness=.88-.4*pavementWetness;
   if(renderer.shadowMap.enabled){
     sun.target.position.set(p.x,0,p.z);
     sun.position.set(p.x-39,70,p.z+28);
