@@ -1694,7 +1694,7 @@ $('open-map').onclick=()=>{
   mapDialog.showModal();
 };
 window.addEventListener('keydown',event=>{
-  if(mapDialog.open||$('room').open||jobMenu.open||puzzle.open||garage.open||phone.open||activities.open||saveDialog.open)return;
+  if(dispatchCall.open||mapDialog.open||$('room').open||jobMenu.open||puzzle.open||garage.open||phone.open||activities.open||saveDialog.open)return;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code)&&!paused)event.preventDefault();
   keys.add(event.code);
   if(event.repeat)return;
@@ -2410,8 +2410,101 @@ function jobTarget(){
   if(target?.room&&indoors!==target.room)return {x:target.room.doorX,z:target.room.doorZ};
   return target;
 }
+const dispatchVoices={
+  vault:['Mika · Dispatch','Meet me at Meridian Bank. Get inside first, then I’ll guide you through the next step.'],
+  medical:['Sana · Emergency Dispatch','We have a patient waiting at the pickup marker. Find them, then use the ambulance to bring them to Metro General.'],
+  duo:['Maya · Relay','We’re doing this together. I’ll collect the key at Ironline Gym, then Ari takes the parcel.'],
+  harbor:['Jon · Sable Marina','Meet me at the marina. Take a boat through the marked channel and bring it home.'],
+  safari:['Leena · Fernwild Research','We need a field survey. Find the five animals and report your sightings to the visitor centre.'],
+  tower:['Harborline Reception','There’s a parcel waiting in the lobby. Come in through the front doors and I’ll tell you where it goes.'],
+  produce:['Nila · Cedar Fruit Shop','I have a crate ready at the shop. Bring it to Common Ground Café once you pick it up.'],
+  cab:['Ravi · City Transport','A fare is waiting at Cedar Bus Stop. Bring a car and pull over when you get there.'],
+  ridge:['Leena · Fernwild Research','Check the Long Meadow trail entrance, then head to East Ridge Lookout to finish the report.'],
+  bluewater:['Jon · Sable Marina','Bring a boat to the marina. Once you load the supplies, head out to Bluewater Reserve.'],
+  runway:['Westfield Tower','Get an aircraft ready on the apron. We need a flight and a full stop near the far runway marker.'],
+  northline:['Northline Freight Desk','The Machine Shop has a parts manifest. Pick it up and get it signed at the Freight Depot.']
+};
+const callStyle=document.createElement('style');
+callStyle.textContent=`
+  #dispatch-call{width:min(31rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);margin:auto;padding:1.35rem;color:#eff9ff;background:linear-gradient(145deg,#1e3940,#111d2c 65%);border:1px solid #50737a;border-radius:1.3rem;box-shadow:0 24px 120px #000b}
+  #dispatch-call::backdrop{background:#07131d9c;backdrop-filter:blur(6px)}
+  #dispatch-call h2{font-size:clamp(1.35rem,4vw,2rem);margin:.4rem 0;font-weight:750}
+  #dispatch-call p{color:#d3e4ed;line-height:1.53;margin:.85rem 0 1.1rem}
+  #dispatch-call .dispatch-kind{color:#91dfcf;font-size:.78rem;letter-spacing:.09em;text-transform:uppercase}
+  #dispatch-call .dispatch-actions{display:flex;gap:.55rem;flex-wrap:wrap}
+  #dispatch-call .dispatch-actions button{position:static;min-height:2.65rem;padding:.55rem .8rem}
+  #dispatch-call .dispatch-actions button:first-child{background:#a7eed8;border-color:#a7eed8;color:#10282a}
+  #dispatch-banner{position:fixed;top:16%;left:50%;transform:translateX(-50%);max-width:90vw;z-index:8;padding:.76rem 1.05rem;border-radius:.65rem;border:1px solid #78d7be77;background:#111e2ded;color:#e5fff5;text-align:center;pointer-events:none;box-shadow:0 12px 40px #050c1588}
+  #dispatch-banner:not([hidden]){animation:hpx-dispatch-arrive .32s ease-out both}
+  #dispatch-banner strong,#dispatch-banner span{display:block}
+  #dispatch-banner strong{color:#91dfcf;font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;margin-bottom:.25rem}
+  @keyframes hpx-dispatch-arrive{from{opacity:0;transform:translate(-50%,-.8rem)}to{opacity:1;transform:translate(-50%,0)}}
+  @media(prefers-reduced-motion:reduce){#dispatch-banner:not([hidden]){animation:none}}
+`;
+document.head.append(callStyle);
+const dispatchCall=document.createElement('dialog');
+dispatchCall.id='dispatch-call';
+dispatchCall.setAttribute('aria-labelledby','dispatch-caller');
+dispatchCall.setAttribute('aria-describedby','dispatch-transcript');
+dispatchCall.innerHTML='<div class="dispatch-kind" id="dispatch-kind"></div><h2 id="dispatch-caller"></h2><p id="dispatch-transcript"></p><div class="dispatch-actions"><button id="dispatch-accept" type="button">Accept job</button><button id="dispatch-listen" type="button">Play voice</button><button id="dispatch-decline" type="button">Decline</button></div>';
+const dispatchBanner=document.createElement('div');
+dispatchBanner.id='dispatch-banner';
+dispatchBanner.setAttribute('role','status');
+dispatchBanner.hidden=true;
+dispatchBanner.innerHTML='<strong></strong><span></span>';
+document.body.append(dispatchCall,dispatchBanner);
+let pendingDispatch=null,dispatchTimer=0,dispatchSpeech=null;
+function stopDispatchVoice(){
+  if(dispatchSpeech){window.speechSynthesis?.cancel();dispatchSpeech=null;}
+}
+function playDispatchVoice(){
+  if(!pendingDispatch||!window.speechSynthesis||typeof SpeechSynthesisUtterance!=='function')return;
+  stopDispatchVoice();
+  const voice=new SpeechSynthesisUtterance($('dispatch-transcript').textContent);
+  voice.lang='en';
+  voice.rate=.92;
+  dispatchSpeech=voice;
+  voice.onend=voice.onerror=()=>{if(dispatchSpeech===voice)dispatchSpeech=null;};
+  window.speechSynthesis.speak(voice);
+}
+function showDispatchBanner(label,message){
+  dispatchBanner.hidden=true;
+  dispatchBanner.firstElementChild.textContent=label;
+  dispatchBanner.lastElementChild.textContent=message;
+  requestAnimationFrame(()=>{dispatchBanner.hidden=false;});
+  dispatchTimer=4.6;
+}
+$('dispatch-listen').onclick=playDispatchVoice;
+$('dispatch-decline').onclick=()=>dispatchCall.close();
+dispatchCall.addEventListener('close',()=>{
+  pendingDispatch=null;
+  stopDispatchVoice();
+  keys.clear();
+  pointerKeys.clear();
+});
+$('dispatch-accept').onclick=()=>{
+  if(!pendingDispatch)return;
+  const kind=pendingDispatch;
+  dispatchCall.close();
+  beginDispatchJob(kind);
+  showDispatchBanner('Job accepted',jobNames[kind]);
+};
 function startJob(kind){
-  if(race)return;
+  if(race||!jobNames[kind]||dispatchCall.open)return;
+  pendingDispatch=kind;
+  const [caller,brief]=dispatchVoices[kind]??['HPX Dispatch','Check the marked destination when you’re ready.'];
+  $('dispatch-kind').textContent='Incoming call · '+jobNames[kind];
+  $('dispatch-caller').textContent=caller;
+  $('dispatch-transcript').textContent=brief;
+  $('dispatch-accept').textContent=job?'Accept and replace current job':'Accept job';
+  $('dispatch-listen').hidden=!window.speechSynthesis||typeof SpeechSynthesisUtterance!=='function';
+  keys.clear();
+  pointerKeys.clear();
+  jobMenu.close();
+  dispatchCall.showModal();
+  if(!$('dispatch-listen').hidden)playDispatchVoice();
+}
+function beginDispatchJob(kind){
   job={kind,phase:dispatchJobs[kind]?kind:kind==='vault'?'bank':kind==='duo'?'duoSignal':kind==='harbor'?'buoyOut':kind==='safari'?'safariObserve':kind==='tower'?'towerPickup':'patient',time:0,sightings:new Set()};
   if(kind==='duo'&&lead===2){lead=0;syncTeamLook();}
   jobResult='';
@@ -2425,6 +2518,7 @@ function onJobVenue(venue){
 }
 function endJob(message,completed=false){
   if(completed&&job){
+    showDispatchBanner('Job complete',jobNames[job.kind]);
     campaign.credits+=dispatchJobs[job.kind]?.pay!==undefined?dispatchJobs[job.kind].pay+(job.bonus??0):job.kind==='duo'?60:40;
     if(job.kind==='duo')addBond(12);
     saveCampaign();
@@ -3615,7 +3709,11 @@ const tripMeters=new WeakMap();
 function frame(time){
   const dt=Math.min(.05,(time-last)/1000);
   last=time;
-  const playing=!paused&&!mapDialog.open&&!jobMenu.open&&!puzzle.open&&!garage.open&&!phone.open&&!activities.open&&!$('room').open&&!saveDialog.open;
+  if(dispatchTimer>0){
+    dispatchTimer=Math.max(0,dispatchTimer-dt);
+    if(!dispatchTimer)dispatchBanner.hidden=true;
+  }
+  const playing=!paused&&!dispatchCall.open&&!mapDialog.open&&!jobMenu.open&&!puzzle.open&&!garage.open&&!phone.open&&!activities.open&&!$('room').open&&!saveDialog.open;
   pollController(playing);
   if(playing){
     airNotice=Math.max(0,airNotice-dt);
