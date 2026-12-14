@@ -1,4 +1,4 @@
-const numeric={ 'metroverse-character':[0,2], 'metroverse-mission':[0,6], 'metroverse-race-best':[0,100000],
+const numeric={ 'metroverse-character':[0,4], 'metroverse-mission':[0,6], 'metroverse-race-best':[0,100000],
   'metroverse-airtime':[0,100], 'hpx-speed-trap':[0,300], 'hpx-foundry-lap':[0,100000], 'hpx-fernwild-rally':[0,100000],
   ...Object.fromEntries(['vault','medical','duo','harbor','safari','tower','produce','cab','ridge','bluewater','runway','northline'].map(k=>['metroverse-job-'+k,[0,100000]])) };
 const presets=['low','medium','performance','high','detail','cinematic'];
@@ -19,7 +19,7 @@ function check(key,raw){
     const d=JSON.parse(raw);
     if(key==='metroverse-safari')return Array.isArray(d)&&d.length<=species.length&&d.every(x=>species.includes(x));
     if(key==='metroverse-campaign')return Boolean(d)&&finite(d.bond,0,100)&&finite(d.credits,0,10000000)&&
-      ['', 'Help first','Take the lead'].includes(d.memory)&&Array.isArray(d.profiles)&&d.profiles.length===3&&
+      ['', 'Help first','Take the lead'].includes(d.memory)&&Array.isArray(d.profiles)&&[3,5].includes(d.profiles.length)&&
       d.profiles.every(p=>p&&finite(p.energy,0,100)&&finite(p.hygiene,0,100)&&finite(p.fitness,0,8)&&(p.shirt===null||finite(p.shirt,0,0xffffff)));
     if(key==='hpx-home-parking')return Boolean(d)&&typeof d.name==='string'&&d.name.length<=80&&
       [null,'compact','pickup','coupe','utility','van','razor','strada','loader','haul','tanker'].includes(d.variant)&&finite(d.x,22.6,26.4)&&
