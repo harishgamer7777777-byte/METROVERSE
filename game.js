@@ -957,6 +957,45 @@ for(const z of [-515,-815,-1090]){
   solid(112,3,z-12,24,6,16,0x687984);
   box(scene,112,2.14,z-3.94,18,4.15,.14,0x394b53);
 }
+const worksGate={name:'Northline Works District',x:150,z:-515};
+const worksWorkshop={name:'Northline Machine Shop',x:211,z:-507};
+const worksDepot={name:'Northline Freight Depot',x:269,z:-529};
+const worksRoads=[[172,-515,126,12],[240,-535,12,52],[258,-558,88,12]];
+for(const [x,z,w,d] of worksRoads)box(scene,x,.056,z,w,.068,d,0x404a50);
+for(let x=131;x<236;x+=8)box(scene,x,.099,-515,3.6,.018,.15,0xe2c697);
+sign('NORTHLINE WORKS',150,3.4,-523,0,13);
+function buildWorksHall(location,depth,width,height,facing){
+  const {x,z}=location;
+  const center=z-facing*depth/2;
+  const sides=(width-5)/2;
+  solid(x,height+.18,center,width,.36,depth,0x69757b);
+  solid(x,height/2,z-facing*depth,width,height,.36,0x52636a);
+  for(const side of [-1,1]){
+    solid(x+side*(width/2-.18),height/2,center,.36,height,depth,0x52636a);
+    solid(x+side*(2.5+sides/2),height/2,z,sides,height,.32,0x677781);
+    for(const offset of [3.8,7.6,11.4]){
+      if(offset<width/2-1.25)box(scene,x+side*offset,height*.71,z+facing*.18,1.9,.93,.06,0x8da8aa);
+    }
+  }
+  solid(x,(height+3)/2,z,5,height-3,.35,0x52636a);
+  box(scene,x,.055,center,width-.7,.065,depth-.4,0xa5a69c);
+  sign(location.name.toUpperCase(),x,3.35,z+facing*.20,facing>0?0:Math.PI,width*.7);
+  return center;
+}
+const shopCenter=buildWorksHall(worksWorkshop,21,23,5.5,-1);
+for(const side of [-1,1]){
+  solid(worksWorkshop.x+side*7,.57,shopCenter,2.25,1.14,6,0x5a6670);
+  for(const offset of [-1.9,0,1.9])box(scene,worksWorkshop.x+side*7,1.29,shopCenter+offset,1.68,.28,.75,0x9b7351);
+}
+const depotCenter=buildWorksHall(worksDepot,25,30,6.3,1);
+for(const side of [-1,1])for(const offset of [-5,0,5]){
+  solid(worksDepot.x+side*9,1.18,depotCenter+offset,4.75,2.36,3.7,0x8e7559);
+  box(scene,worksDepot.x+side*9,1.22,depotCenter+offset+1.87,4.1,.10,.075,0xbcaa8a);
+}
+for(const [x,z] of [[161,-542],[178,-548],[198,-549]]){
+  solid(x,1.35,z,4.8,2.7,12,0x697975);
+  box(scene,x,1.2,z+6.02,4.45,2.23,.08,0xa48e6e);
+}
 const airfield={name:'Westfield Airport',x:-78,z:-182};
 const airbase={name:'Westfield Air Guard Base',x:-78,z:-358};
 const apron={name:'Aircraft Spawn Apron',x:-78,z:-177};
@@ -1631,7 +1670,7 @@ function roadSurface(x,z){
       Math.hypot(x-48,z+266)<31||motorRoads.some(([rx,rz,w,d])=>Math.abs(x-rx)<w/2&&Math.abs(z-rz)<d/2));
     return paved?'asphalt':'grass';
   }
-  if(airportContains(x,z))return Math.abs(x+78)<11?'asphalt':'grass';
+  if(airportContains(x,z))return Math.abs(x+78)<11||Math.abs(z+515)<6&&x<134||worksRoads.some(([rx,rz,w,d])=>Math.abs(x-rx)<w/2&&Math.abs(z-rz)<d/2)?'asphalt':'grass';
   return roads.some(road=>Math.abs(x-road)<6.6||Math.abs(z-road)<6.6)?'asphalt':'concrete';
 }
 const surfaceHandling={
@@ -1907,6 +1946,9 @@ const locations=[
   apron,
   {name:'Westfield Terminal Entrance',x:terminalX,z:-182},
   airbase,
+  worksGate,
+  worksWorkshop,
+  worksDepot,
   foundryService,
   hillPin,
   towerLocation,
@@ -1954,7 +1996,8 @@ $('clear-waypoint').onclick=()=>selectWaypoint(null);
 function drawRoute(ctx,p,target,mapX,mapZ){
   const nearest=value=>roads.reduce((best,road)=>Math.abs(value-road)<Math.abs(value-best)?road:best);
   const startRoad=nearest(p.z),endRoad=nearest(target.z),vertical=nearest(target.x);
-  const route=p.z<-150&&target.z<-150?[[target.x,target.z]]:target.z<-150?
+  const route=target.z<-495&&target.x>130&&p.z>-495?
+    [...(p.z>-150?[[p.x,startRoad],[0,startRoad],[0,-150]]:[]),[-78,-365],[-78,-515],[target.x,-515],[target.x,target.z]]:p.z<-150&&target.z<-150?[[target.x,target.z]]:target.z<-150?
     [[p.x,startRoad],[0,startRoad],[0,-150],[0,target.z],[target.x,target.z]]:p.z<-150?
     [[0,p.z],[0,-120],[vertical,-120],[vertical,endRoad],[target.x,target.z]]:p.x>149&&target.x>149?[[p.x,-80],[target.x,-80],[target.x,target.z]]:target.x>149?
     [[p.x,startRoad],[120,startRoad],[120,-80],[target.x,-80],[target.x,target.z]]:p.x>149?
@@ -1970,11 +2013,14 @@ function drawRoute(ctx,p,target,mapX,mapZ){
   ctx.stroke();
 }
 function drawOverview(){
-  const mapX=value=>value<-250?124.25+(value+250)*.165:value>150?250.25+(value-150)*.17:203+value*.315,mapZ=value=>253+value*.61;
+  const mapX=value=>value<-250?124.25+(value+250)*.165:value>150?250.25+(value-150)*.17:203+value*.315,mapZ=value=>value<-388?16.32+(value+388)*.016:253+value*.61;
   overview.fillStyle='#142233';
   overview.fillRect(0,0,360,360);
   overview.fillStyle='#4b675c';
   overview.fillRect(mapX(-96),4,360-mapX(-96),Math.max(1,mapZ(-388)-4));
+  overview.fillStyle='#a2a9af';
+  for(const [x,z,w,d] of worksRoads)
+    overview.fillRect(mapX(x-w/2),mapZ(z-d/2),mapX(x+w/2)-mapX(x-w/2),Math.max(1,mapZ(z+d/2)-mapZ(z-d/2)));
   overview.fillRect(mapX(proving.left),mapZ(proving.north),192*.315,239*.61);
   overview.fillStyle='#a2a9af';
   for(const [x,z,w,d] of motorRoads)overview.fillRect(mapX(x-w/2),mapZ(z-d/2),w*.315,d*.61);
@@ -2058,6 +2104,10 @@ const courierFruit=venues.find(venue=>venue.kind==='fruit');
 const courierCafe=venues.find(venue=>venue.kind==='cafe');
 const jobRoom=venue=>({x:venue.room.x,z:venue.room.z+.25,room:venue});
 const dispatchJobs={
+  northline:{name:'Northline Parts Transfer',pay:55,stops:[
+    {target:{x:worksWorkshop.x,z:-498},detail:'Walk into Northline Machine Shop and collect the parts manifest.',action:'Collect parts manifest',next:'northlineDrop',time:80},
+    {id:'northlineDrop',target:{x:worksDepot.x,z:-538},detail:'Deliver the manifest inside Northline Freight Depot.',action:'Sign freight manifest'}
+  ]},
   produce:{name:'Market Produce Run',pay:55,stops:[
     {target:jobRoom(courierFruit),detail:'Enter Cedar Fruit Shop and collect the produce crate.',action:'Collect produce crate',next:'produceDrop',time:140},
     {id:'produceDrop',target:jobRoom(courierCafe),detail:'Deliver the crate to Common Ground Café.',action:'Hand over produce'}
@@ -3275,8 +3325,31 @@ for(const [x,z,color] of [[-237,65,0xc57b65],[-241,95,0xbcb185],[-223,102,0x82a4
   shade.position.set(x,2.25,z);
   scene.add(shade);
 }
+const coastalBirds=[];
+for(let i=0;i<7;i++){
+  const bird=new T.Group();
+  const wings=[-1,1].map(side=>{
+    const joint=new T.Group();
+    bird.add(joint);
+    box(joint,side*.48,0,-.06,.99,.055,.31,0xe7e6dc);
+    box(joint,side*.92,0,-.10,.22,.05,.18,0x57666e);
+    return joint;
+  });
+  box(bird,0,0,0,.22,.19,.62,0xd1d3c8);
+  box(bird,0,-.025,.42,.105,.088,.29,0xc3a074);
+  scene.add(bird);
+  coastalBirds.push({bird,wings});
+}
 function updateBeach(dt,p){
   const fair=hour>=7&&hour<21&&weather()!=='Rain';
+  for(const [i,{bird,wings}] of coastalBirds.entries()){
+    bird.visible=fair&&!indoors&&!race&&Math.abs(p.x+252)<180&&Math.abs(p.z-80)<140;
+    if(!bird.visible)continue;
+    const angle=hour*3+i*.89;
+    bird.position.set(-253+Math.cos(angle)*22,6.5+i*.47+Math.sin(angle*2)*.83,80+Math.sin(angle)*31);
+    bird.rotation.y=Math.atan2(-22*Math.sin(angle),31*Math.cos(angle));
+    wings[0].rotation.z=-(wings[1].rotation.z=Math.sin(angle*13)*.38);
+  }
   for(const [i,{person,x,z,activity}] of beachVisitors.entries()){
     person.visible=fair&&!indoors&&!race&&Math.hypot(p.x-x,p.z-z)<105;
     if(!person.visible)continue;
