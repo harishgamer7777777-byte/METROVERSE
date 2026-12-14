@@ -30,6 +30,44 @@ export function buildHome(scene,placeSolid,placeBody,C,placeBox,placeSign){
   solid(20,1.7,-82,20,3.4,.35,wall);
   for(const x of [10,30])solid(x,1.7,-75.5,.4,3.4,13,wall);
   const annexRoof=box(scene,20,3.55,-75.5,21,.37,13.6,roofColor);
+  body(20,3.55,-75.5,new C.Box(new C.Vec3(10.5,.185,6.8)));
+  for(const x of [18.4,19.6])box(scene,x,1.99,-82.63,.10,4.27,.11,0x65757a);
+  for(let y=.28;y<4.05;y+=.29)box(scene,19,y,-82.63,1.18,.069,.12,0xacb7b7);
+  for(const x of [10,30])solid(x,4.15,-75.5,.20,.83,13.0,0x7d8c88);
+  for(const [x,width] of [[14,8],[25.4,9.2]])solid(x,4.15,-82.12,width,.83,.20,0x7d8c88);
+  for(const x of [14.3,24.3]){
+    solid(x,4.0,-71.5,3.1,.46,.61,0x687a75);
+    box(scene,x,4.27,-71.8,3.1,.43,.12,0x687a75);
+  }
+  sign('ROOF LADDER · F',20.6,2.34,-82.77,Math.PI,4.6);
+  const bottom={x:19+dx,y:dy+.49,z:-82.89+dz};
+  const top={x:19+dx,y:dy+4.224,z:-81.55+dz};
+  let climb=null;
+  function ladderPrompt(p){
+    if(climb)return '';
+    if(Math.abs(p.x-top.x)>1.56||Math.abs(p.z-top.z)>2.45)return '';
+    if(Math.abs(p.y-top.y)<.68)return 'down';
+    if(Math.abs(p.y-bottom.y)<.68&&Math.abs(p.z-bottom.z)<1.35)return 'up';
+    return '';
+  }
+  function startClimb(p){
+    const route=ladderPrompt(p);
+    if(!route)return false;
+    climb={from:{x:p.x,y:p.y,z:p.z},down:route==='down',time:0};
+    return true;
+  }
+  function climbStep(dt,player){
+    if(!climb)return;
+    climb.time=Math.min(3.1,climb.time+dt);
+    const q=climb.time/3.1,from=climb.from,target=climb.down?bottom:top;
+    const vertical=climb.down?T.MathUtils.clamp((q-.20)/.80,0,1):Math.min(1,q/.8);
+    const horizontal=climb.down?Math.min(1,q/.2):T.MathUtils.clamp((q-.80)/.20,0,1);
+    player.position.set(T.MathUtils.lerp(from.x,target.x,q),
+      T.MathUtils.lerp(from.y,target.y,vertical),T.MathUtils.lerp(from.z,target.z,horizontal));
+    player.velocity.setZero();
+    player.aabbNeedsUpdate=true;
+    if(q===1)climb=null;
+  }
   box(scene,20,.025,-75.5,19.5,.04,12.5,0x9da49a);
   for(const z of [-79.8,-76.7,-73.6]){
     solid(28.2,.48,z,2.45,.96,2.6,0x70776c);
@@ -116,7 +154,7 @@ export function buildHome(scene,placeSolid,placeBody,C,placeBox,placeSign){
     shutterBody.position.y=shutter.position.y;
     shutterBody.aabbNeedsUpdate=true;
     for(const {y,mesh} of slats)mesh.position.y=y+shutter.position.y-1.4;
-    fascia.visible=roof.visible=annexRoof.visible=!inHouse(p);
+    fascia.visible=roof.visible=annexRoof.visible=!(inHouse(p)&&p.y<dy+3.7);
     return Math.abs(panel.position.x-(entry?dx+12.48:dx+14.4))>.001||
       Math.abs(shutter.position.y-(garage?dy+4.47:dy+1.4))>.001;
   }
@@ -130,5 +168,5 @@ export function buildHome(scene,placeSolid,placeBody,C,placeBox,placeSign){
   }
   const serviceAt=(p,x,z)=>inHouse(p)&&Math.hypot(p.x-(x+dx),p.z-(z+dz))<1.5;
   function toggleTV(){tvFace.visible=tvText.visible=!tvFace.visible;return tvFace.visible;}
-  return {atKitchen:p=>serviceAt(p,26.2,-76.7),atTV:p=>serviceAt(p,16.5,-74.4),atShower:p=>serviceAt(p,11.65,-74.35),toggleTV,groundAt,inHouse,atEntry,atGarage,parked,atBed,tick,toggleEntry,toggleGarage,doorOpen:()=>entry,garageOpen:()=>garage};
+  return {ladderPrompt,startClimb,climbStep,climbing:()=>Boolean(climb),cancelClimb:()=>{climb=null;},atKitchen:p=>serviceAt(p,26.2,-76.7),atTV:p=>serviceAt(p,16.5,-74.4),atShower:p=>serviceAt(p,11.65,-74.35),toggleTV,groundAt,inHouse,atEntry,atGarage,parked,atBed,tick,toggleEntry,toggleGarage,doorOpen:()=>entry,garageOpen:()=>garage};
 }
