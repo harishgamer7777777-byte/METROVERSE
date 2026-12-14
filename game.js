@@ -436,6 +436,112 @@ function consumeRoadFuel(car,dt,throttle){
 }
 const tower=buildTower(scene,solid,body,C,box,sign);
 const home=buildHome(scene,solid,body,C,box,sign);
+const castleTrail={name:'Fernwild Castle Ascent',x:740,z:-105};
+const castlePin={name:'Fernwild Summit Castle',x:877,z:-105};
+const castleY=30;
+const castleContains=(x,z)=>x>=744&&x<=953&&z>=-138&&z<=-73;
+function castleGround(x,z){
+  if(x>=865&&x<=953&&z>=-138&&z<=-73)return castleY;
+  if(x>=745&&x<865&&Math.abs(z+105)<6.1)return (x-745)/4;
+  return 0;
+}
+const castleSlope=Math.atan2(30,120),castleRun=Math.hypot(120,30);
+const ascent=box(scene,805,14.8,-105,12,.36,castleRun,0x727b74);
+ascent.rotation.y=Math.PI/2;
+ascent.rotateX(-castleSlope);
+const ascentBody=body(805,14.8,-105,new C.Box(new C.Vec3(6,.18,castleRun/2)));
+ascentBody.quaternion.setFromEuler(0,Math.PI/2,0);
+const ascentPitch=new C.Quaternion();
+ascentPitch.setFromEuler(-castleSlope,0,0);
+ascentBody.quaternion.mult(ascentPitch,ascentBody.quaternion);
+ascentBody.aabbNeedsUpdate=true;
+solid(909,14.85,-105.5,88,30.3,65,0x647465);
+for(const z of [-111,-99]){
+  const edge=box(scene,805,15.37,z,.14,.45,castleRun,0x9d9c86);
+  edge.rotation.y=Math.PI/2;
+  edge.rotateX(-castleSlope);
+  const barrier=body(805,15.37,z,new C.Box(new C.Vec3(.08,.225,castleRun/2)));
+  barrier.quaternion.copy(ascentBody.quaternion);
+  barrier.aabbNeedsUpdate=true;
+}
+for(const x of [758,778,798,818,838,858]){
+  const height=castleGround(x,-105);
+  box(scene,x,(height-1)/2,-105,2.6,Math.max(1,height-1),10.8,0x59645e);
+}
+sign('SUMMIT CASTLE',738,2.8,-110,0,8);
+const castleStone=0x999784,castleTrim=0xb2ab93;
+for(const z of [-134,-77])solid(909,castleY+3.5,z,78,7,.65,castleStone);
+solid(948,castleY+3.5,-105.5,.65,7,57,castleStone);
+for(const z of [-124.25,-86.75])solid(870,castleY+3.5,z,.67,7,20.5,castleStone);
+solid(870,castleY+5.6,-105.5,.73,2.8,17,castleStone);
+for(const x of [874,943])for(const z of [-129,-82]){
+  solid(x,castleY+5,z,6,10,6,castleTrim);
+  for(const dx of [-2.4,0,2.4])for(const dz of [-2.4,2.4])
+    box(scene,x+dx,castleY+10.44,z+dz,.85,.88,.85,0x7f8378);
+}
+for(const x of [883,889,895,901,907,913,919,925,931,937])for(const z of [-134,-77])
+  box(scene,x,castleY+7.36,z,.88,.72,.86,castleTrim);
+box(scene,904,castleY+.018,-105.5,62,.035,51,0xa9a795);
+sign('FERNWILD SUMMIT CASTLE',869.58,castleY+4.9,-105.5,-Math.PI/2,15);
+for(const z of [-120,-92])solid(927,castleY+4,z,26,8,.48,castleStone);
+solid(940,castleY+4,-106,.48,8,28,castleStone);
+for(const z of [-115.5,-96.5])solid(914,castleY+4,z,.48,8,9.1,castleStone);
+solid(914,castleY+5.7,-106,.48,4.6,9.9,castleStone);
+const keepRoof=box(scene,927,castleY+8.15,-106,26.7,.38,28.7,0x5f6663);
+for(const z of [-115,-97]){
+  solid(925,castleY+.49,z,8.3,.98,2.15,0x82664c);
+  for(const x of [922,925,928])box(scene,x,castleY+1.1,z,.59,.24,.56,0xd3b77a);
+}
+box(scene,926,castleY+.065,-106,19,.035,4,0x814b4f);
+const keepRise=3.4,keepRun=11,keepAngle=Math.atan2(keepRise,keepRun);
+solid(935.5,castleY+keepRise-.13,-115.27,7.6,.26,8.54,castleTrim);
+const keepStair=body(936,castleY+keepRise/2-.1,-105.5,new C.Box(new C.Vec3(1.45,.11,Math.hypot(keepRun,keepRise)/2)));
+keepStair.quaternion.setFromEuler(keepAngle,0,0);
+keepStair.aabbNeedsUpdate=true;
+for(let step=0;step<22;step++){
+  const t=(step+.5)/22;
+  box(scene,936,castleY+t*keepRise-.068,-100-t*keepRun,2.9,.13,.5,castleTrim);
+}
+const treasures=[
+  {id:'courtyard',name:'Courtyard Coins',x:895,z:-99,y:castleY,reward:20},
+  {id:'hall',name:'Keep Jewels',x:931,z:-104,y:castleY,reward:35},
+  {id:'gallery',name:'Summit Crown',x:935.5,z:-116.5,y:castleY+keepRise,reward:65}
+];
+for(const reward of treasures){
+  const {x,z,y}=reward;
+  box(scene,x,y+.31,z,1.04,.59,.72,0x775747);
+  reward.hinge=new T.Group();
+  reward.hinge.position.set(x,y+.61,z-.34);
+  scene.add(reward.hinge);
+  box(reward.hinge,0,.045,.34,1.06,.12,.72,0x9b7751);
+  box(scene,x,y+.48,z+.37,.18,.20,.045,0xe5c572,0x927542);
+  reward.gem=new T.Mesh(new T.OctahedronGeometry(.22),material(0x8ce0cf,0x3d937f));
+  reward.gem.position.set(x,y+1.1,z);
+  scene.add(reward.gem);
+}
+function castleTreasure(){
+  if(active||indoors||race||bout||busRider||metroRider)return null;
+  return treasures.find(item=>!campaign.castleTreasures.includes(item.id)&&
+    distanceTo(item.x,item.z)<2.2&&Math.abs(player.position.y-(item.y+.48))<.87);
+}
+function collectCastleTreasure(){
+  const item=castleTreasure();
+  if(!item)return false;
+  campaign.castleTreasures.push(item.id);
+  campaign.credits+=item.reward;
+  saveCampaign();
+  sayCombat(item.name+' found · +'+item.reward+' credits');
+  return true;
+}
+function tickCastle(dt,time,p){
+  keepRoof.visible=!(p.x>914&&p.x<940&&p.z>-120&&p.z<-92);
+  for(const item of treasures){
+    const opened=campaign.castleTreasures.includes(item.id);
+    item.hinge.rotation.x=T.MathUtils.lerp(item.hinge.rotation.x,opened?-1.13:0,1-Math.exp(-dt*8));
+    item.gem.visible=!opened&&distanceTo(item.x,item.z,p)<42;
+    if(item.gem.visible)item.gem.rotation.y=time*.0017;
+  }
+}
 
 function actorShape(radius) {
   return new C.Sphere(radius);
@@ -823,7 +929,7 @@ function useVenue(){
   const homeAction=homePrompt();
   if(homeAction){performHomeAction(homeAction);return;}
   if(jobAction()){performJobAction();return;}
-  if(petStreetDog()||collectPostcard()||useDive()||useGolf()||useLeisure())return;
+  if(collectCastleTreasure()||petStreetDog()||collectPostcard()||useDive()||useGolf()||useLeisure())return;
   if(!active&&tower.request(position()))return;
   const sighting=safariSpot();
   if(sighting){recordSighting(sighting);return;}
@@ -1758,14 +1864,14 @@ function isRoadCar(car){return Boolean(car&&!car.bike&&!car.boat&&!car.aircraft)
 function beginTransfer(car,direction){
   if(Math.abs(car.speed)>1.6){sayCombat('Stop the car before using the driver door');return;}
   const from=direction==='exit'?driverSeat(car):player.position;
-  const safe=(x,z)=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z)||airportContains(x,z))&&
-    !isWater(x,z)&&obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<home.groundAt(x,z)+.22||
+  const safe=(x,z)=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z)||airportContains(x,z)||castleContains(x,z))&&
+    !isWater(x,z)&&obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<Math.max(home.groundAt(x,z),castleGround(x,z))+.22||
       Math.abs(x-mesh.position.x)>mesh.scale.x/2+.39||Math.abs(z-mesh.position.z)>mesh.scale.z/2+.39)&&
     cars.every(other=>other===car||Math.hypot(x-other.physics.position.x,z-other.physics.position.z)>1.62);
   const sequence=makeDriverTransfer(car,from,direction,safe);
   if(!sequence){sayCombat('Clear the driver side before opening the door');return;}
   for(const step of sequence.steps){
-    if(step.to&&(step.type==='walk'||step.type==='rise'||step.to.y===.54))step.to.y+=home.groundAt(step.to.x,step.to.z);
+    if(step.to&&(step.type==='walk'||step.type==='rise'||step.to.y===.54))step.to.y+=Math.max(home.groundAt(step.to.x,step.to.z),castleGround(step.to.x,step.to.z));
   }
   car.speed=0;
   car.physics.velocity.setZero();
@@ -1840,12 +1946,12 @@ function interact(){
       x:physics.position.x+(side?Math.cos(heading)*side*2.1:-Math.sin(heading)*2.65),
       z:physics.position.z+(side?-Math.sin(heading)*side*2.1:-Math.cos(heading)*2.65)
     }));
-    const spot=options.find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z)||airportContains(x,z)) &&
+    const spot=options.find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z)||airportContains(x,z)||castleContains(x,z)) &&
       obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<.22||Math.abs(x-mesh.position.x)>mesh.scale.x/2+.53 ||
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+.53) &&
       cars.every(car=>car===active||Math.hypot(x-car.physics.position.x,z-car.physics.position.z)>2.4));
     if(!spot)return;
-    player.position.set(spot.x,isWater(spot.x,spot.z)?-.42:home.groundAt(spot.x,spot.z)+.52,spot.z);
+    player.position.set(spot.x,isWater(spot.x,spot.z)?-.42:Math.max(home.groundAt(spot.x,spot.z),castleGround(spot.x,spot.z))+.52,spot.z);
     player.velocity.setZero();
     world.addBody(player);
     active.speed=0;
@@ -2144,6 +2250,7 @@ function updateAir(car,dt){
   car.airborne=airborne;
 }
 function roadSurface(x,z){
+  if(castleContains(x,z))return castleGround(x,z)>.04?'concrete':'grass';
   if(inForest(x,z))return home.groundAt(x,z)>.08?'concrete':Math.abs(z+80)<6.25?'gravel':'grass';
   if(isCoastal(x,z))return Math.abs(z-80)<5?'asphalt':'sand';
   if(inProving(x,z)){
@@ -2559,6 +2666,8 @@ const locations=[
   hillPin,
   towerLocation,
   housePin,
+  castleTrail,
+  castlePin,
   {name:'Hilltop Home Driveway',x:664.5,z:-78},
   {name:'Downtown Spawn',x:0,z:10},
   {name:'North Riverside',x:80,z:-80},
@@ -2603,7 +2712,8 @@ $('clear-waypoint').onclick=()=>selectWaypoint(null);
 function drawRoute(ctx,p,target,mapX,mapZ){
   const nearest=value=>roads.reduce((best,road)=>Math.abs(value-road)<Math.abs(value-best)?road:best);
   const startRoad=nearest(p.z),endRoad=nearest(target.z),vertical=nearest(target.x);
-  const route=target.z<-495&&target.x>130&&p.z>-495?
+  const route=target.x>=740&&target.z<-98&&target.z>-112?
+    [...(p.x<149?[[p.x,startRoad],[120,startRoad],[120,-80]]:[]),[695,-105],[745,-105],[target.x,target.z]]:target.z<-495&&target.x>130&&p.z>-495?
     [...(p.z>-150?[[p.x,startRoad],[0,startRoad],[0,-150]]:[]),[-78,-365],[-78,-515],[target.x,-515],[target.x,target.z]]:p.z<-150&&target.z<-150?[[target.x,target.z]]:target.z<-150?
     [[p.x,startRoad],[0,startRoad],[0,-150],[0,target.z],[target.x,target.z]]:p.z<-150?
     [[0,p.z],[0,-120],[vertical,-120],[vertical,endRoad],[target.x,target.z]]:p.x>149&&target.x>149?[[p.x,-80],[target.x,-80],[target.x,target.z]]:target.x>149?
@@ -2620,7 +2730,7 @@ function drawRoute(ctx,p,target,mapX,mapZ){
   ctx.stroke();
 }
 function drawOverview(){
-  const mapX=value=>value<-250?124.25+(value+250)*.165:value>150?250.25+(value-150)*.17:203+value*.315,mapZ=value=>value<-388?16.32+(value+388)*.016:253+value*.61;
+  const mapX=value=>value<-250?124.25+(value+250)*.165:value>150?250.25+(value-150)*.132:203+value*.315,mapZ=value=>value<-388?16.32+(value+388)*.016:253+value*.61;
   overview.fillStyle='#142233';
   overview.fillRect(0,0,360,360);
   overview.fillStyle='#4b675c';
@@ -2635,6 +2745,7 @@ function drawOverview(){
   overview.fillRect(mapX(-8.5),mapZ(-383),17*.315,234*.61);
   overview.fillRect(mapX(-76),mapZ(-278.5),153*.315,13*.61);
   overview.fillStyle='#324f36';
+  overview.fillRect(mapX(745),mapZ(-138),mapX(953)-mapX(745),65*.61);
   overview.fillRect(mapX(forest.west),mapZ(forest.north),mapX(forest.east)-mapX(forest.west),(forest.south-forest.north)*.61);
   overview.fillStyle='#8a8067';
   overview.fillRect(mapX(forest.west),mapZ(-85),mapX(forest.east)-mapX(forest.west),12.5*.61);
@@ -3422,8 +3533,8 @@ function spawnVehicle(model){
   const offsets=[0,Math.PI/2,-Math.PI/2,Math.PI,Math.PI/4,-Math.PI/4];
   const p=position();
   const point=offsets.map(offset=>({x:p.x+Math.sin(orbit+offset)*3.15,z:p.z+Math.cos(orbit+offset)*3.15}))
-    .find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<146||(inForest(x,z)&&Math.abs(z+80)<4)||inProving(x,z)||airportContains(x,z))&&
-      obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<home.groundAt(x,z)+.1||Math.abs(x-mesh.position.x)>mesh.scale.x/2+1.6||
+    .find(({x,z})=>(Math.max(Math.abs(x),Math.abs(z))<146||(inForest(x,z)&&Math.abs(z+80)<4)||inProving(x,z)||airportContains(x,z)||castleContains(x,z))&&
+      obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<Math.max(home.groundAt(x,z),castleGround(x,z))+.1||Math.abs(x-mesh.position.x)>mesh.scale.x/2+1.6||
         Math.abs(z-mesh.position.z)>mesh.scale.z/2+1.6)&&
       cars.every(car=>car===garageVehicle||distanceTo(x,z,car.physics.position)>3.1));
   if(!point&&!model.aircraft){$('garage-status').textContent='There is no room beside you. Move into an open street.';return;}
@@ -3446,7 +3557,7 @@ function spawnVehicle(model){
   const vehicle=model.aircraft?makeAircraft(model,color):model.bike?makeBike(point.x,point.z,{...model,color},orbit):
     makeCar(point.x,point.z,color,orbit,false,model.variant);
   if(paint&&partnerNearby())addBond(1);
-  if(!model.aircraft)vehicle.physics.position.y=home.groundAt(point.x,point.z)+vehicle.rest+.18;
+  if(!model.aircraft)vehicle.physics.position.y=Math.max(home.groundAt(point.x,point.z),castleGround(point.x,point.z))+vehicle.rest+.18;
   vehicle.name=model.name;
   vehicle.modelSpec={color,variant:model.variant};
   vehicle.top=model.top;
@@ -3500,11 +3611,12 @@ companion.children.at(-1).visible=false;
 scene.add(companion);
 let lead=Number($('character').value)||0,following=true,teamNotice='',teamNoticeTime=0;
 const initialProfile=()=>({energy:100,hygiene:100,fitness:0,shirt:null});
-const campaign={postcards:[],vehicleKits:[],ownedVehicles:[],bond:28,credits:120,memory:'',profiles:looks.map(()=>initialProfile())};
+const campaign={castleTreasures:[],postcards:[],vehicleKits:[],ownedVehicles:[],bond:28,credits:120,memory:'',profiles:looks.map(()=>initialProfile())};
 try{
   const saved=JSON.parse(localStorage.getItem('metroverse-campaign'));
   if(saved){
     campaign.renovated=saved.renovated===true;
+    campaign.castleTreasures=Array.isArray(saved.castleTreasures)?treasures.filter(item=>saved.castleTreasures.includes(item.id)).map(item=>item.id):[];
     campaign.aggregateLoads=Math.max(0,Number(saved.aggregateLoads)||0);
     campaign.postcards=Array.isArray(saved.postcards)?postcards.filter(card=>saved.postcards.includes(card.id)).map(card=>card.id):[];
     for(const card of postcards)card.marker.visible=!campaign.postcards.includes(card.id);
@@ -3726,6 +3838,7 @@ function refreshJournal(){
   const rows=[
     'Jobs completed: '+Object.keys(jobNames).filter(jobCleared).length+' / '+Object.keys(jobNames).length,
     'Vehicle models unlocked: '+(campaign.ownedVehicles.length+1)+' / '+models.length,
+    'Castle treasures: '+campaign.castleTreasures.length+' / '+treasures.length,
     'Postcards collected: '+campaign.postcards.length+' / '+postcards.length,
     'Dinosaur sightings: '+recorded.size+' / '+safariSpecies.length,
     'Wreck survey: '+(campaign.wreckLogged?'complete':'available at Sable Wreck Dive'),
@@ -4265,6 +4378,7 @@ function frame(time){
   }
   updateWildlife(playing?dt:0,position(),indoors||race);
   streetDogs.update(playing?dt:0,position(),indoors||race);
+  tickCastle(playing?dt:0,time,position());
   patient.visible=job?.phase==='patient'||job?.phase==='board';
   parcel.visible=job?.phase==='loot';
   consolePad.material.emissiveIntensity=job?.phase==='console'?2:.5;
@@ -4430,7 +4544,8 @@ function frame(time){
     const bus=metroPrompt()||busPrompt();
     const postcard=nearbyPostcard();
     const dog=nearbyStreetDog();
-    const outdoorActivity=dog?'Pet '+dog.name+' · F':postcard?'Collect postcard · F':divePrompt()||golfPrompt()||leisurePrompt();
+    const treasure=castleTreasure();
+    const outdoorActivity=treasure?'Open '+treasure.name+' chest · F':dog?'Pet '+dog.name+' · F':postcard?'Collect postcard · F':divePrompt()||golfPrompt()||leisurePrompt();
     $('venue').hidden=paused||!(outdoorActivity||bus||bout||foundry||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
     $('venue').textContent=(jobPrompt?'':outdoorActivity)||bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':''));
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
