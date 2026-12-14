@@ -923,7 +923,7 @@ function tickVenueDoors(dt){
 }
 function useVenue(){
   if(paused||bout)return;
-  if(useFerry()||useMetro()||useCityBus())return;
+  if(useScenicFlight()||useFerry()||useMetro()||useCityBus())return;
   if(home.climbing())return;
   if(tower.riding())return;
   if(useFuelStop()||useFoundry())return;
@@ -1694,6 +1694,51 @@ function tickForestVisitors(dt){
     animateTraveler(person,dt,true,visitorTime*8+i);
   }
 }
+const sightseeingGate={name:'Westfield Sightseeing Flight',x:-67,z:-209};
+const charter=aircraftMesh({aircraft:'plane',color:0x77a7b2});
+charter.position.set(-78,.14,-209);
+charter.rotation.y=Math.PI;
+scene.add(charter);
+sign('SIGHTSEEING FLIGHT',sightseeingGate.x,2.7,-211,0,8);
+let scenicRide=null;
+const scenicDuration=38;
+function scenicPrompt(){
+  if(scenicRide)return scenicRide.landed?'Leave sightseeing flight · F':'Scenic flight · '+Math.ceil(scenicDuration-scenicRide.time)+' s to landing';
+  if(active||indoors||race||job||bout||transfer||busRider||metroRider||ferryRider||home.climbing())return '';
+  return distanceTo(sightseeingGate.x,sightseeingGate.z)<3.4?'Board sightseeing flight · F':'';
+}
+function useScenicFlight(){
+  if(!scenicPrompt())return false;
+  if(scenicRide){
+    if(!scenicRide.landed)return true;
+    scenicRide=null;
+    player.position.set(sightseeingGate.x,.52,sightseeingGate.z);
+  }else{
+    scenicRide={time:0,landed:false};
+    orbit=Math.PI;
+    sayCombat('Westfield scenic tour · Sit back and look around');
+  }
+  player.velocity.setZero();
+  player.aabbNeedsUpdate=true;
+  return true;
+}
+function tickScenicFlight(dt){
+  if(!scenicRide)return;
+  scenicRide.time=Math.min(scenicDuration,scenicRide.time+dt);
+  const t=scenicRide.time/scenicDuration;
+  const angle=t*Math.PI*2;
+  const x=-78+108*(1-Math.cos(angle)),z=-209-217*Math.sin(angle);
+  const y=.14+75*Math.sin(Math.PI*t)**1.38;
+  scenicRide.landed=t===1;
+  charter.position.set(x,y,z);
+  charter.rotation.order='YXZ';
+  charter.rotation.y=Math.atan2(108*Math.sin(angle),-217*Math.cos(angle));
+  charter.rotation.z=-.17*Math.sin(Math.PI*t);
+  charter.rotation.x=Math.sin(angle)*.14;
+  player.position.set(x,y+1.04,z);
+  player.velocity.setZero();
+  player.aabbNeedsUpdate=true;
+}
 function transitClock(minutes){
   return String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
 }
@@ -1948,6 +1993,57 @@ const cameraViews=['Chase','Wide','Face','First person'];
 let jumpQueued=false;
 const keys=new Set();
 const pointerKeys=new Map();
+let photoMode=false,photoCapture=false;
+const photoPanel=document.createElement('aside');
+photoPanel.id='photo-tools';
+photoPanel.hidden=true;
+photoPanel.innerHTML='<label>Frame <input type="range" min="35" max="85" value="61" aria-label="Photo field of view"></label><button type="button" id="capture-photo">Save PNG</button><button type="button" id="close-photo">Exit photo mode</button><span id="photo-status" role="status"></span>';
+document.body.append(photoPanel);
+const photoStyle=document.createElement('style');
+photoStyle.textContent=`
+  .hpx-photo :is(header,#mission,#radar,#status,#combat,#action,#venue,#talk,#pause,#touch,#team-tools,#conversation,#reticle,#dispatch-banner,#online-status){visibility:hidden}
+  #photo-tools{position:fixed;z-index:10;left:50%;bottom:max(15px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:96vw;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.55rem .7rem;background:#101e2dec;border:1px solid #8fbab877;border-radius:.7rem;color:#e7f9f2}
+  #photo-tools label{display:flex;align-items:center;gap:.38rem}
+  #photo-tools input[type=range]{width:clamp(68px,19vw,145px)}
+  #photo-tools button{min-height:42px;padding:.4rem .57rem}
+  #photo-status:empty{display:none}
+`;
+document.head.append(photoStyle);
+const photoZoom=photoPanel.querySelector('input');
+function togglePhotoMode(){
+  if(!photoMode&&(paused||!renderer||dispatchCall.open||mapDialog.open||jobMenu.open||garage.open||activities.open||phone.open||puzzle.open||saveDialog.open||$('room').open))return;
+  photoMode=!photoMode;
+  photoPanel.hidden=!photoMode;
+  document.body.classList.toggle('hpx-photo',photoMode);
+  $('photo-status').textContent='';
+  keys.clear();
+  pointerKeys.clear();
+  clearThumbstick();
+  camera.fov=photoMode?Number(photoZoom.value):61;
+  camera.updateProjectionMatrix();
+  if(photoMode)$('capture-photo').focus();
+}
+photoZoom.oninput=()=>{camera.fov=Number(photoZoom.value);camera.updateProjectionMatrix();};
+$('capture-photo').onclick=()=>{photoCapture=true;$('photo-status').textContent='Preparing photo…';};
+$('close-photo').onclick=togglePhotoMode;
+function savePhotoFrame(){
+  if(!photoCapture)return;
+  photoCapture=false;
+  try{
+    renderer.domElement.toBlob(blob=>{
+      if(!blob){$('photo-status').textContent='Photo could not be saved.';return;}
+      const link=document.createElement('a');
+      const url=URL.createObjectURL(blob);
+      link.href=url;
+      link.download='HPX-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1500);
+      $('photo-status').textContent='Photo ready';
+    },'image/png');
+  }catch{$('photo-status').textContent='Photo could not be saved.';}
+}
 const gamepadKeys=new Set();
 const thumbInput={x:0,y:0,id:null};
 function clearThumbstick(){
@@ -2044,7 +2140,7 @@ function cancelTransfer(){
   transferPose=null;
 }
 function interact(){
-  if(ferryRider||home.climbing()||busRider||metroRider)return;
+  if(scenicRide||ferryRider||home.climbing()||busRider||metroRider)return;
   if(bout&&!paused){finishBout('Left the ring');return;}
   if(paused||race||transfer||tower.riding())return;
   if(!active&&home.atEntry(position())){home.toggleEntry(position());return;}
@@ -2098,6 +2194,9 @@ function interact(){
   }
 }
 function reset(){
+  scenicRide=null;
+  charter.position.set(-78,.14,-209);
+  charter.rotation.set(0,Math.PI,0);
   ferryRider=false;
   home.cancelClimb();
   diving=false;
@@ -2179,6 +2278,8 @@ $('open-map').onclick=()=>{
   mapDialog.showModal();
 };
 window.addEventListener('keydown',event=>{
+  if(photoMode){if(event.code==='Escape'||event.code==='KeyO'){event.preventDefault();togglePhotoMode();}return;}
+  if(event.code==='KeyO'&&!event.repeat){togglePhotoMode();return;}
   if(dispatchCall.open||mapDialog.open||$('room').open||jobMenu.open||puzzle.open||garage.open||phone.open||activities.open||saveDialog.open)return;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code)&&!paused)event.preventDefault();
   keys.add(event.code);
@@ -2267,6 +2368,7 @@ addQuickAction('Jobs',()=>$('open-jobs').click());
 addQuickAction('Phone',openPhone);
 addQuickAction('Garage',openGarage);
 addQuickAction('Camera',cycleView);
+addQuickAction('Photo mode',togglePhotoMode);
 addQuickAction('Centre camera',()=>{
   orbit=active?.heading??facing;
   pitch=.56;
@@ -2791,6 +2893,7 @@ const locations=[
   motorPark,
   airfield,
   westfieldGate,
+  sightseeingGate,
   apron,
   {name:'Westfield Terminal Entrance',x:terminalX,z:-182},
   airbase,
@@ -3408,7 +3511,7 @@ function traceShot(weapon,shift,trace){
   trace.line.visible=true;
 }
 function fireWeapon(){
-  if(ferryRider||home.climbing()||busRider)return;
+  if(scenicRide||ferryRider||home.climbing()||busRider)return;
   if(bout){boxingPunch();return;}
   if(paused||active||transfer||race||waterHere()||!equipped||cooldown||mapDialog.open||jobMenu.open||puzzle.open||garage.open)return;
   const weapon=arsenal[equipped];
@@ -3681,7 +3784,7 @@ function updateQuickSpawn(){
   quickSpawn.disabled=!model||!garageAccess(model)||Boolean(indoors);
 }
 function openGarage(){
-  if(ferryRider||home.climbing()||metroRider||busRider||paused||active||transfer||race||garage.open)return;
+  if(scenicRide||ferryRider||home.climbing()||metroRider||busRider||paused||active||transfer||race||garage.open)return;
   keys.clear();
   pointerKeys.clear();
   $('garage-status').textContent=indoors?.kind==='showroom'?'Showroom · Buy with credits. Spawn outside. '+garageBalance():indoors?'Go outside to spawn a vehicle.':garageBalance();
@@ -4060,7 +4163,7 @@ const returnHomeButton=document.createElement('button');
 returnHomeButton.type='button';
 returnHomeButton.textContent='Return to hilltop home';
 returnHomeButton.onclick=()=>{
-  if(!campaign.homeCheckpoint||job||active||race||bout||transfer||wanted||busRider||metroRider)return;
+  if(scenicRide||ferryRider||!campaign.homeCheckpoint||job||active||race||bout||transfer||wanted||busRider||metroRider)return;
   indoors=null;
   clearLeisure();
   diving=false;
@@ -4073,7 +4176,11 @@ returnHomeButton.onclick=()=>{
   phone.close();
   sayCombat('Back at the hilltop driveway');
 };
-$('phone-team').after(missionRecap,returnHomeButton);
+const phonePhoto=document.createElement('button');
+phonePhoto.type='button';
+phonePhoto.textContent='Photo mode';
+phonePhoto.onclick=()=>{phone.close();togglePhotoMode();};
+$('phone-team').after(missionRecap,returnHomeButton,phonePhoto);
 function openPhone(){
   if(paused||phone.open)return;
   refreshJournal();
@@ -4081,7 +4188,7 @@ function openPhone(){
   missionRecap.open=false;
   if(job)recapText.textContent=jobNames[job.kind]+' — '+stages[job.phase].detail;
   returnHomeButton.hidden=!campaign.homeCheckpoint;
-  returnHomeButton.disabled=Boolean(job||active||race||bout||transfer||wanted||busRider||metroRider);
+  returnHomeButton.disabled=Boolean(scenicRide||ferryRider||job||active||race||bout||transfer||wanted||busRider||metroRider);
   returnHomeButton.title=returnHomeButton.disabled?'Available on foot during free roam':'';
   keys.clear();
   pointerKeys.clear();
@@ -4547,7 +4654,7 @@ function frame(time){
     dispatchTimer=Math.max(0,dispatchTimer-dt);
     if(!dispatchTimer)dispatchBanner.hidden=true;
   }
-  const playing=!paused&&!dispatchCall.open&&!mapDialog.open&&!jobMenu.open&&!puzzle.open&&!garage.open&&!phone.open&&!activities.open&&!$('room').open&&!saveDialog.open;
+  const playing=!photoMode&&!paused&&!dispatchCall.open&&!mapDialog.open&&!jobMenu.open&&!puzzle.open&&!garage.open&&!phone.open&&!activities.open&&!$('room').open&&!saveDialog.open;
   if(!playing&&thumbInput.id!==null)clearThumbstick();
   pollController(playing);
   updateEngineSound(playing);
@@ -4566,11 +4673,12 @@ function frame(time){
     world.broadphase.dirty=true;
     if(transfer)tickTransfer(dt);
     else if(home.climbing())home.climbStep(dt,player);
-    else if(!ferryRider&&!metroRider&&!busRider&&!tower.riding()&&(!race||race.time>=0))move(dt);
+    else if(!scenicRide&&!ferryRider&&!metroRider&&!busRider&&!tower.riding()&&(!race||race.time>=0))move(dt);
     if(race)updateRace(dt);else updateJob(dt);
     tickBout(dt);
     tickSpeedTrap();
     tickAirport(dt);
+    tickScenicFlight(dt);
     tickFerry(dt);
     tickForestVisitors(dt);
     tickCityBus(dt);
@@ -4640,7 +4748,7 @@ function frame(time){
   lamps[0].material.emissiveIntensity=1+4*(1-daylight);
   const inDriverSeat=isRoadCar(active)&&!transfer;
   const actorPosition=inDriverSeat?driverSeat(active):player.position;
-  avatar.visible=Boolean(transfer)||inDriverSeat&&view!==3||!active&&(view!==3||paused||Boolean(equipped));
+  avatar.visible=!scenicRide&&(Boolean(transfer)||inDriverSeat&&view!==3||!active&&(view!==3||paused||Boolean(equipped)));
   avatar.position.set(actorPosition.x,actorPosition.y,actorPosition.z);
   avatar.scale.y=T.MathUtils.lerp(avatar.scale.y,(inDriverSeat||transferPose?.seated) ? .82 : 1,1-Math.exp(-dt*15));
   avatar.rotation.y=inDriverSeat?active.heading:equipped&&!active&&!transfer?orbit:facing;
@@ -4771,7 +4879,7 @@ function frame(time){
     $('hold-partner').textContent=following?'Hold · Y':'Follow · Y';
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?looks[lead].name+' · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
     const foundry=fuelPrompt()||foundryAction();
-    const bus=ferryPrompt()||metroPrompt()||busPrompt();
+    const bus=scenicPrompt()||ferryPrompt()||metroPrompt()||busPrompt();
     const postcard=nearbyPostcard();
     const dog=nearbyStreetDog();
     const treasure=castleTreasure();
@@ -4791,6 +4899,7 @@ function frame(time){
   skyDome.position.copy(camera.position);
   stars.position.copy(camera.position);
   renderer.render(scene,camera);
+  savePhotoFrame();
   requestAnimationFrame(frame);
 }
 if(renderer){
