@@ -386,6 +386,54 @@ function tickMetro(dt){
   }
 }
 tickMetro(0);
+const fuelStops=[
+  {name:'Cedar Fuel Stop',x:-40,z:-53},
+  {name:'East Avenue Fuel Stop',x:80,z:54},
+  {name:'Foundry Fuel Stop',x:79,z:-227}
+];
+for(const stop of fuelStops){
+  const side=stop.x<0?-1:1;
+  const x=stop.x+side*(stop.z<-150?6.7:7.8);
+  box(scene,x,1.03,stop.z,.53,2.06,.65,0x3f786f);
+  box(scene,x-side*.28,1.29,stop.z,.04,.48,.43,0xb9ddce);
+  box(scene,x,2.23,stop.z,1.22,.15,1.16,0x486a76);
+  sign('FUEL',x,2.76,stop.z,0,2.6);
+}
+function fuelPrompt(){
+  if(!active?.roadLights||race||active.airborne)return '';
+  const station=fuelStops.find(stop=>distanceTo(stop.x,stop.z)<5.2);
+  if(station&&active.fuel<99.8)return 'Refuel · F · 6 credits';
+  if(active.fuel<=0)return 'Request emergency fuel · F';
+  return '';
+}
+function useFuelStop(){
+  if(!fuelPrompt())return false;
+  if(Math.abs(active.speed)>1.4){sayCombat('Stop the vehicle before refuelling');return true;}
+  if(fuelStops.some(stop=>distanceTo(stop.x,stop.z)<5.2)&&campaign.credits>=6){
+    campaign.credits-=6;
+    active.fuel=100;
+    saveCampaign();
+    sayCombat('Fuel tank full · 6 credits');
+  }else if(active.fuel<=0){
+    active.fuel=14;
+    sayCombat('Roadside assistance added emergency fuel');
+  }else sayCombat('Refuelling costs 6 credits');
+  active.lowFuelWarned=false;
+  return true;
+}
+function consumeRoadFuel(car,dt,throttle){
+  if(race)return throttle;
+  const heavy=['loader','haul','tanker'].includes(car.modelSpec?.variant);
+  if(car.fuel>0){
+    const rate=car.bike?.63:heavy?1.38:1;
+    car.fuel=Math.max(0,car.fuel-dt*rate*(.021+Math.abs(car.speed)*.009+Math.abs(throttle)*.065));
+  }
+  if(car.fuel<=16&&!car.lowFuelWarned){
+    car.lowFuelWarned=true;
+    sayCombat('Low fuel · Find a marked fuel stop');
+  }
+  return car.fuel>0?throttle:0;
+}
 const tower=buildTower(scene,solid,body,C,box,sign);
 const home=buildHome(scene,solid,body,C,box,sign);
 
@@ -747,7 +795,7 @@ function useVenue(){
   if(paused||bout)return;
   if(useMetro()||useCityBus())return;
   if(tower.riding())return;
-  if(useFoundry())return;
+  if(useFuelStop()||useFoundry())return;
   const homeAction=homePrompt();
   if(homeAction){performHomeAction(homeAction);return;}
   if(jobAction()){performJobAction();return;}
@@ -804,18 +852,23 @@ function cycleVehicleSignals(){
 }
 function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
   const heavy=['loader','haul','tanker'].includes(variant);
+  let equipment=null;
   const mesh=createRoadCar(color,heavy?'pickup':variant==='razor'||variant==='strada'?'coupe':variant);
   if(heavy){
     box(mesh,0,.10,-.15,1.95,.20,3.34,0x26303a);
     if(variant==='loader'){
       box(mesh,0,1.36,-.31,1.30,.85,1.03,0x374b55);
       box(mesh,0,1.83,-.31,1.47,.15,1.18,color);
+      const boom=new T.Group();
+      boom.position.set(0,.68,.43);
+      mesh.add(boom);
       for(const x of [-.72,.72]){
-        const arm=box(mesh,x,.83,1.08,.18,.22,1.52,color);
-        arm.rotation.x=.38;
+        const arm=box(boom,x,.05,.66,.18,.22,1.52,color);
+        arm.rotation.x=.22;
       }
-      box(mesh,0,.21,1.98,1.88,.37,.48,0x424d54);
-      for(let i=-2;i<=2;i++)box(mesh,i*.32,.10,2.22,.22,.09,.23,0x707c81);
+      box(boom,0,-.36,1.52,1.88,.37,.48,0x424d54);
+      for(let i=-2;i<=2;i++)box(boom,i*.32,-.47,1.76,.22,.09,.23,0x707c81);
+      equipment={type:'bucket',boom,on:false};
     }else{
       box(mesh,0,1.27,.89,1.6,.88,1.11,color);
       box(mesh,0,1.37,1.45,1.29,.36,.04,0x345365);
@@ -825,6 +878,12 @@ function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
         tank.position.set(0,1.08,-.58);
         mesh.add(tank);
         for(const x of [-.65,.65])box(mesh,x,1.08,-.58,.06,.18,1.65,0x3599c1);
+        const spray=new T.Group();
+        spray.position.set(0,.33,-1.84);
+        mesh.add(spray);
+        const droplets=Array.from({length:16},()=>box(spray,0,0,0,.036,.04,.086,0x9bcce3,0x446772));
+        spray.visible=false;
+        equipment={type:'spray',spray,droplets,on:false};
       }else{
         box(mesh,0,1.22,-.62,1.83,1.31,2.0,0x566f80);
         for(let i=-4;i<=4;i++)for(const x of [-.93,.93])
@@ -849,9 +908,35 @@ function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
   const physics=body(x,1.12,z,new C.Box(new C.Vec3(1.03,.63,heavy?2.10:1.86)),heavy?1850:920);
   const car=vehicleDynamics(mesh,physics,heading);
   car.modelSpec={color,variant};
+  car.equipment=equipment;
   car.roadLights=makeRoadLights(mesh,false);
   car.steeringRate=heavy?1.19:variant==='razor'?1.57:variant==='strada'?1.93:1.85;
   return car;
+}
+const utilityButton=document.createElement('button');
+utilityButton.type='button';
+utilityButton.hidden=true;
+utilityButton.style.cssText='position:fixed;right:12px;top:32%;z-index:6';
+utilityButton.onclick=toggleWorkEquipment;
+document.body.append(utilityButton);
+function toggleWorkEquipment(){
+  const tool=active?.equipment;
+  if(paused||!tool||active.robot?.enabled||active.airborne)return;
+  tool.on=!tool.on;
+  sayCombat(tool.type==='bucket'?(tool.on?'Loader bucket raised':'Loader bucket lowered'):(tool.on?'Water spray on':'Water spray off'));
+}
+function updateWorkEquipment(car,dt,time){
+  const tool=car.equipment;
+  if(!tool)return;
+  const on=car===active&&tool.on&&!car.robot?.enabled;
+  if(tool.boom)tool.boom.rotation.x=T.MathUtils.lerp(tool.boom.rotation.x,on?-.65:0,1-Math.exp(-dt*6));
+  if(tool.spray){
+    tool.spray.visible=on;
+    if(on)tool.droplets.forEach((drop,index)=>{
+      const age=(time*.0025+index*.131)%1;
+      drop.position.set(((index%8)-3.5)*age*.31,.12+.36*age-.68*age*age,-age*2.9);
+    });
+  }
 }
 const transformButton=document.createElement('button');
 transformButton.type='button';
@@ -894,7 +979,7 @@ function toggleVehicleForm(){
 
 function vehicleDynamics(mesh,physics,heading,bike=false){
   physics.linearDamping=.05;
-  const car={mesh,physics,heading,bike,rest:bike ? .48 : .63,speed:0,condition:100,impact:0,steer:0,bounce:0,airborne:false,airTime:0,pitch:0,top:27,accel:14};
+  const car={mesh,physics,heading,bike,rest:bike ? .48 : .63,speed:0,condition:100,fuel:100,lowFuelWarned:false,impact:0,steer:0,bounce:0,airborne:false,airTime:0,pitch:0,top:27,accel:14};
   physics.addEventListener('collide',({contact,body:other})=>{
     if(car!==active||race||Math.abs(contact.ni.y)>.48||other===player)return;
     const force=Math.abs(contact.getImpactVelocityAlongNormal());
@@ -1744,6 +1829,7 @@ window.addEventListener('keydown',event=>{
   if(event.code==='KeyL')toggleHeadlamps();
   if(event.code==='KeyH')horn();
   if(event.code==='KeyJ')cycleVehicleSignals();
+  if(event.code==='KeyK')toggleWorkEquipment();
   if(event.code==='KeyU')toggleEngineSound();
   if(event.code==='KeyT')switchLead();
   if(event.code==='KeyY')togglePartner();
@@ -1869,6 +1955,7 @@ function move(dt){
     world.broadphase.dirty=true;
   }else if(active){
     const car=active;
+    const throttle=consumeRoadFuel(car,dt,forward);
     car.braking=boost||forward<0&&car.speed>.7||forward>0&&car.speed<-.7;
     const onGrass=race&&Math.hypot(car.physics.position.x/trackX,(car.physics.position.z-trackZ)/trackDepth)<.73;
     const surface=onGrass?'grass':race?'asphalt':roadSurface(car.physics.position.x,car.physics.position.z);
@@ -1877,8 +1964,8 @@ function move(dt){
     car.surface=surface;
     const groundLimit=offRoad&&surface!=='asphalt'?Math.min(1,handling.speed+.13):handling.speed;
     const maxSpeed=onGrass?9:car.top*groundLimit*(.63+.37*car.condition/100);
-    car.speed=T.MathUtils.clamp(car.speed+forward*dt*car.accel*(car.airborne?.12:1),-8,maxSpeed);
-    car.speed*=Math.exp(-dt*(boost?7:forward?.32+handling.resistance:1.13+handling.resistance));
+    car.speed=T.MathUtils.clamp(car.speed+throttle*dt*car.accel*(car.airborne?.12:1),-8,maxSpeed);
+    car.speed*=Math.exp(-dt*(boost?7:throttle?.32+handling.resistance:1.13+handling.resistance));
     car.steer=T.MathUtils.lerp(car.steer,right,1-Math.exp(-dt*15));
     const turn=car.steer*dt*(car.airborne?.44:car.steeringRate)*T.MathUtils.clamp(car.speed/4,-1,1)*(1-.27*Math.abs(car.speed)/27);
     car.heading-=turn;
@@ -2220,6 +2307,7 @@ const locations=[
   golfGreen,
   ...provingLocations,
   ...transitStops,
+  ...fuelStops,
   motorPark,
   airfield,
   apron,
@@ -3002,7 +3090,7 @@ function performHomeAction(action){
   }
   const car=active;
   const p=position();
-  const state={...car.modelSpec,name:car.name||'Road car',x:p.x,z:p.z,heading:car.heading,condition:car.condition,top:car.top,accel:car.accel};
+  const state={...car.modelSpec,name:car.name||'Road car',x:p.x,z:p.z,heading:car.heading,condition:car.condition,fuel:car.fuel,top:car.top,accel:car.accel};
   try{
     localStorage.setItem(parkingKey,JSON.stringify(state));
     homeStoredCar=car;
@@ -3015,6 +3103,7 @@ try{
   if(saved&&home.parked(saved)&&[saved.x,saved.z,saved.heading,saved.color].every(Number.isFinite)){
     homeStoredCar=makeCar(saved.x,saved.z,saved.color,saved.heading,false,saved.variant);
     homeStoredCar.name=saved.name;
+    if(Number.isFinite(saved.fuel))homeStoredCar.fuel=T.MathUtils.clamp(saved.fuel,0,100);
     homeStoredCar.condition=T.MathUtils.clamp(saved.condition||100,15,100);
     homeStoredCar.top=T.MathUtils.clamp(saved.top||27,15,45);
     homeStoredCar.accel=T.MathUtils.clamp(saved.accel||14,6,25);
@@ -3994,6 +4083,7 @@ function frame(time){
     }
     if(car.mesh.userData.rotor&&playing)car.mesh.userData.rotor.rotation.y+=dt*(car===active?22:2);
     updateRoadLights(car,time,daylight);
+    updateWorkEquipment(car,playing?dt:0,time);
     animateRoadCar(car.mesh,car.speed,car.steer,playing?dt:0);
     if(renderer.shadowMap.enabled&&car===active)car.mesh.traverse(part=>{if(part.isMesh)part.castShadow=true;});
     for(const {fork,wheel,rim,front} of car.wheels||[]){
@@ -4006,6 +4096,8 @@ function frame(time){
     car.pitch=T.MathUtils.lerp(car.pitch,car===active?T.MathUtils.clamp(-car.physics.velocity.y*.037,-.3,.32):0,1-Math.exp(-dt*8));
     car.mesh.rotation.x=car.pitch+car.bounce*.5;
   }
+  utilityButton.hidden=paused||!active?.equipment||Boolean(active?.robot?.enabled);
+  utilityButton.textContent=active?.equipment?.type==='bucket'?'Loader bucket · K':'Water spray · K';
   transformButton.hidden=!active||Boolean(active.boat)||Boolean(active.aircraft)||Boolean(race)||paused;
   transformButton.textContent=active?.robot?.enabled?'Vehicle form · B':'Robot form · B';
   $('impact').style.opacity=String(Math.max(playerHit,active?.impact??0)*.9);
@@ -4062,7 +4154,7 @@ function frame(time){
     const lift=!active&&!tower.riding()&&tower.onDeck(position());
     const callLift=!active&&tower.canCall(position());
     $('mode').textContent=bout?('BOXING · '+Math.ceil(bout.time)+'s · HP '+Math.max(0,bout.health)+' / '+Math.max(0,bout.rivalHealth)+' · Stamina '+Math.floor(bout.stamina)+(bout.windup?' · GUARD!':'')):active?.aircraft?'FLIGHT · '+Math.round(position().y)+' m · W climb / Shift descend':transfer?(transferPose?.label||'Driver door'):active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
-    $('speed').textContent=active?Math.round(Math.abs(active.speed)*(active.boat?1.94384:3.6))+(active.boat?' kn':' km/h')+' · '+((tripMeters.get(active)??0)/1000).toFixed(2)+' km'+(active.surface?' · '+active.surface:''):'';
+    $('speed').textContent=active?Math.round(Math.abs(active.speed)*(active.boat?1.94384:3.6))+(active.boat?' kn':' km/h')+' · '+((tripMeters.get(active)??0)/1000).toFixed(2)+' km'+(active.surface?' · '+active.surface:'')+(active.roadLights?' · Fuel '+Math.ceil(active.fuel)+'%':''):'';
     const entrance=venueDoor();
     $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door&&!towerDoor&&!homeDoor&&!entrance&&!bout);
     $('action').textContent=bout?'Leave ring · E':race?'Race again · R':active?.aircraft?'Leave aircraft · E':nearby?.aircraft?'Board aircraft · E':homeDoor?(home.doorOpen()?'Close home door · E':'Open home door · E'):towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):entrance?(entrance.open?'Walk through doorway':'Open building door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
@@ -4079,7 +4171,7 @@ function frame(time){
     $('team-tools').hidden=paused||Boolean(active);
     $('hold-partner').textContent=following?'Hold · Y':'Follow · Y';
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
-    const foundry=foundryAction();
+    const foundry=fuelPrompt()||foundryAction();
     const bus=metroPrompt()||busPrompt();
     const postcard=nearbyPostcard();
     const outdoorActivity=postcard?'Collect postcard · F':divePrompt()||golfPrompt()||leisurePrompt();
