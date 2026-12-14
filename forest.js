@@ -96,7 +96,8 @@ function cameraClear(ray,from,to,objects){
 }
 export function createForest(scene,solid,body,C,sign,obstacles){
   solid(446.5,-.45,-87,597,.9,109,0x5b7048);
-  for(const z of [forest.north,forest.south])solid(446.5,1,z,597,2,.8,0x485b43);
+  solid(446.5,1,forest.north,597,2,.8,0x485b43);
+  for(const [x,width] of [[350,404],[659.5,171]])solid(x,1,forest.south,width,2,.8,0x485b43);
   for(const [z,width] of [[-126.5,29],[-65.5,65]])solid(forest.east,1,z,.75,2,width,0x485b43);
   for(const [z,length] of [[-113,56],[-49,32]])solid(150,1,z,.75,2,length,0x506246);
   piece(scene,0x797461,315.5,.026,-80,331,.035,12.5);
