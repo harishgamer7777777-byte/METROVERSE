@@ -1685,6 +1685,18 @@ let jumpQueued=false;
 const keys=new Set();
 const pointerKeys=new Map();
 const gamepadKeys=new Set();
+const thumbInput={x:0,y:0,id:null};
+function clearThumbstick(){
+  thumbInput.x=thumbInput.y=0;
+  thumbInput.id=null;
+  $('thumb-nub')?.style.setProperty('transform','translate(0,0)');
+}
+function thumbVector(x,y){
+  const magnitude=Math.hypot(x,y);
+  if(magnitude<.13)return {x:0,y:0};
+  const strength=(Math.min(1,magnitude)-.13)/.87;
+  return {x:x/magnitude*strength,y:y/magnitude*strength};
+}
 const nowDown=(...codes)=>codes.some(code=>keys.has(code)||gamepadKeys.has(code)||[...pointerKeys.values()].includes(code));
 let padButtons=[];
 function pollController(enabled){
@@ -1862,6 +1874,7 @@ function reset(){
   orbit=0;
 }
 function setPaused(value){
+  clearThumbstick();
   paused=value;
   keys.clear();
   pointerKeys.clear();
@@ -1935,6 +1948,98 @@ document.querySelectorAll('[data-key]').forEach(button=>{
     button.addEventListener(type,event=>pointerKeys.delete(event.pointerId));
   }
 });
+const touchRoot=$('touch');
+const directionalPad=touchRoot.querySelector('.pad');
+const thumbstick=document.createElement('div');
+thumbstick.id='thumbstick';
+thumbstick.setAttribute('role','img');
+thumbstick.setAttribute('aria-label','Drag the thumbstick to walk or drive');
+const thumbNub=document.createElement('span');
+thumbNub.id='thumb-nub';
+thumbstick.append(thumbNub);
+touchRoot.insertBefore(thumbstick,directionalPad);
+function updateThumbstick(event){
+  const rect=thumbstick.getBoundingClientRect();
+  const reach=rect.width*.36;
+  const input=thumbVector((event.clientX-rect.left-rect.width/2)/reach,(rect.top+rect.height/2-event.clientY)/reach);
+  thumbInput.x=input.x;
+  thumbInput.y=input.y;
+  thumbNub.style.transform='translate('+input.x*reach+'px,'+(-input.y*reach)+'px)';
+}
+thumbstick.onpointerdown=event=>{
+  if(paused||thumbInput.id!==null)return;
+  event.preventDefault();
+  thumbInput.id=event.pointerId;
+  thumbstick.setPointerCapture(event.pointerId);
+  updateThumbstick(event);
+};
+thumbstick.onpointermove=event=>{if(thumbInput.id===event.pointerId)updateThumbstick(event);};
+for(const name of ['pointerup','pointercancel','lostpointercapture'])
+  thumbstick.addEventListener(name,event=>{if(thumbInput.id===event.pointerId)clearThumbstick();});
+const mobileQuick=document.createElement('details');
+mobileQuick.className='mobile-quick';
+const quickTitle=document.createElement('summary');
+quickTitle.textContent='Quick actions';
+mobileQuick.append(quickTitle);
+function addQuickAction(name,run,close=true){
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=name;
+  button.onclick=()=>{
+    clearThumbstick();
+    if(close)mobileQuick.open=false;
+    run();
+  };
+  mobileQuick.append(button);
+  return button;
+}
+addQuickAction('Map',()=>$('open-map').click());
+addQuickAction('Jobs',()=>$('open-jobs').click());
+addQuickAction('Phone',openPhone);
+addQuickAction('Garage',openGarage);
+addQuickAction('Camera',cycleView);
+addQuickAction('Centre camera',()=>{
+  orbit=active?.heading??facing;
+  pitch=.56;
+});
+let touchMode='stick',touchHand='left',touchLook='normal';
+try{
+  const saved=JSON.parse(localStorage.getItem('hpx-touch-layout')||'null');
+  if(saved){touchMode=saved.mode==='pad'?'pad':'stick';touchHand=saved.hand==='right'?'right':'left';touchLook=saved.look==='slow'?'slow':'normal';}
+}catch{}
+const modeButton=addQuickAction('Movement',()=>{touchMode=touchMode==='stick'?'pad':'stick';applyTouchLayout();},false);
+const handButton=addQuickAction('Movement side',()=>{touchHand=touchHand==='left'?'right':'left';applyTouchLayout();},false);
+const lookButton=addQuickAction('Swipe speed',()=>{touchLook=touchLook==='normal'?'slow':'normal';applyTouchLayout();},false);
+function applyTouchLayout(){
+  touchRoot.classList.toggle('right-handed-move',touchHand==='right');
+  thumbstick.hidden=touchMode!=='stick';
+  directionalPad.hidden=touchMode!=='pad';
+  modeButton.textContent=touchMode==='stick'?'Movement: thumbstick':'Movement: arrow pad';
+  handButton.textContent='Movement side: '+touchHand;
+  lookButton.textContent='Swipe speed: '+touchLook;
+  try{localStorage.setItem('hpx-touch-layout',JSON.stringify({mode:touchMode,hand:touchHand,look:touchLook}));}catch{}
+}
+touchRoot.append(mobileQuick);
+applyTouchLayout();
+const touchStyle=document.createElement('style');
+touchStyle.textContent=`
+  #thumbstick{width:clamp(100px,27vw,132px);aspect-ratio:1;position:relative;display:grid;place-items:center;border-radius:50%;border:1px solid #aee5d977;background:#102333b8;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+  #thumb-nub{width:46%;aspect-ratio:1;border:1px solid #e1fff1a8;border-radius:50%;background:#73b8b0c7;box-shadow:0 3px 28px #0007;pointer-events:none}
+  #touch.right-handed-move{flex-direction:row-reverse}
+  #touch{bottom:max(16px,env(safe-area-inset-bottom))}
+  #touch .mobile-quick{position:absolute;bottom:calc(100% + .5rem);right:0;pointer-events:auto;max-width:min(15rem,70vw);border:1px solid #80a7ab78;border-radius:.75rem;background:#132636ed;color:white}
+  #touch .mobile-quick summary{padding:.65rem .8rem;cursor:pointer;touch-action:manipulation;min-height:44px}
+  #touch .mobile-quick button{display:block;margin:.28rem;width:calc(100% - .56rem);text-align:left}
+  #touch.right-handed-move .mobile-quick{left:0;right:auto}
+  #touch .mobile-quick[open]{max-height:min(48vh,430px);overflow:auto;touch-action:pan-y}
+  #touch .mobile-quick[open] button{touch-action:pan-y}
+  @media (pointer:coarse),(max-width:700px){
+    #touch .drive-pad button{min-width:68px;min-height:52px}
+    #action,#venue{min-height:44px;max-width:62vw;white-space:normal}
+    #touch{z-index:7}
+  }
+`;
+document.head.append(touchStyle);
 let drag=null;
 $('world').onpointerdown=event=>{
   if(paused||drag)return;
@@ -1944,8 +2049,9 @@ $('world').onpointerdown=event=>{
 $('world').onpointermove=event=>{
   if(!drag||drag.id!==event.pointerId)return;
   drag.moved+=Math.hypot(event.clientX-drag.x,event.clientY-drag.y);
-  orbit-=(event.clientX-drag.x)*.006;
-  pitch=T.MathUtils.clamp(pitch+(event.clientY-drag.y)*.005,.2,1.05);
+  const sensitivity=event.pointerType==='touch'&&touchLook==='slow'?.59:1;
+  orbit-=(event.clientX-drag.x)*.006*sensitivity;
+  pitch=T.MathUtils.clamp(pitch+(event.clientY-drag.y)*.005*sensitivity,.2,1.05);
   drag.x=event.clientX;
   drag.y=event.clientY;
 };
@@ -2029,8 +2135,8 @@ const surfaceHandling={
   sand:{speed:.60,grip:3.5,resistance:.72}
 };
 function move(dt){
-  const forward=Number(nowDown('KeyW','ArrowUp'))-Number(nowDown('KeyS','ArrowDown'));
-  const right=Number(nowDown('KeyD','ArrowRight'))-Number(nowDown('KeyA','ArrowLeft'));
+  const forward=T.MathUtils.clamp(Number(nowDown('KeyW','ArrowUp'))-Number(nowDown('KeyS','ArrowDown'))+thumbInput.y,-1,1);
+  const right=T.MathUtils.clamp(Number(nowDown('KeyD','ArrowRight'))-Number(nowDown('KeyA','ArrowLeft'))+thumbInput.x,-1,1);
   const boost=nowDown('ShiftLeft','ShiftRight')||(Boolean(active)&&nowDown('Space'));
   if(active?.aircraft){
     fly(dt,forward,right,boost);
@@ -4051,6 +4157,7 @@ function frame(time){
     if(!dispatchTimer)dispatchBanner.hidden=true;
   }
   const playing=!paused&&!dispatchCall.open&&!mapDialog.open&&!jobMenu.open&&!puzzle.open&&!garage.open&&!phone.open&&!activities.open&&!$('room').open&&!saveDialog.open;
+  if(!playing&&thumbInput.id!==null)clearThumbstick();
   pollController(playing);
   updateEngineSound(playing);
   if(playing){
