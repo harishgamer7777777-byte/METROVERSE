@@ -449,9 +449,11 @@ box(avatar,0,1.4,0,.55,.14,.51,0x202a40);
 const legs=[-.2,.2].map(x=>box(avatar,x,.06,0,.29,.55,.29,0x192d4d));
 for(const x of [-.44,.44]) box(avatar,x,.59,0,.16,.61,.22,0x35d4ab);
 const looks=[
-  {name:'Ari',shirt:0x35d4ab,skin:'#e7b194',hair:'#202a40',eyes:'#593c2c',style:0},
-  {name:'Maya',shirt:0xe98761,skin:'#ad745a',hair:'#241f2a',eyes:'#312527',style:1},
-  {name:'Kai',shirt:0x8f9bff,skin:'#ca9071',hair:'#292428',eyes:'#3e514f',style:2}
+  {name:'Ari',shirt:0x35d4ab,skin:'#e7b194',hair:'#202a40',eyes:'#593c2c',style:0,face:1.01,build:1.03,height:1.04,haircut:'swept'},
+  {name:'Maya',shirt:0xe98761,skin:'#ad745a',hair:'#241f2a',eyes:'#312527',style:1,face:.94,build:.91,height:.98,haircut:'long'},
+  {name:'Kai',shirt:0x8f9bff,skin:'#ca9071',hair:'#292428',eyes:'#3e514f',style:2,face:1.1,build:1.18,height:1.08,haircut:'crop'},
+  {name:'Nila',shirt:0x9274c8,skin:'#89513c',hair:'#20191e',eyes:'#382326',style:1,face:1.08,build:1.10,height:.96,haircut:'braid'},
+  {name:'Tara',shirt:0xd2884b,skin:'#c29774',hair:'#392a25',eyes:'#52614a',style:1,face:1.03,build:.97,height:1.05,haircut:'bob'}
 ];
 function paintFace(ctx,look,portrait=false){
   ctx.save();
@@ -465,8 +467,8 @@ function paintFace(ctx,look,portrait=false){
     ctx.fill();
   };
   if(portrait){
-    ellipse(40,83,33,25,'#'+look.shirt.toString(16));
-    ellipse(40,40,29,35,look.skin);
+    ellipse(40,83,31*(look.build??1),25,'#'+look.shirt.toString(16));
+    ellipse(40,40,28*(look.face??1),35,look.skin);
   }
   ctx.fillStyle=look.hair;
   ctx.beginPath();
@@ -514,6 +516,7 @@ facePanel.position.set(0,1.18,.234);
 avatar.add(facePanel);
 function dress(mesh,index) {
   const look=looks[index]||looks[0];
+  mesh.userData.appearance={face:look.face,build:look.build,height:look.height,haircut:look.haircut,eyes:look.eyes,shape:index};
   for(const part of [0,5,6])mesh.children[part].material=material(look.shirt);
   mesh.children[1].material=material(look.skin);
   mesh.children[2].material=material(look.hair);
@@ -522,13 +525,13 @@ function dress(mesh,index) {
 const portrait=$('portrait').getContext('2d');
 try{$('character').value=localStorage.getItem('metroverse-character')||'0';}catch{}
 function chooseCharacter(){
-  const index=Number($('character').value);
+  const index=T.MathUtils.clamp(Number($('character').value)||0,0,looks.length-1);
   const look=looks[index]||looks[0];
   const home=venues.find(venue=>venue.owner===index)||venues.find(venue=>venue.owner===0);
   dress(avatar,index);
   paintFace(portrait,look,true);
   $('portrait').setAttribute('aria-label',look.name+' portrait');
-  $('home-preview').textContent=home.name+' · '+home.district;
+  $('home-preview').textContent=index>2?look.name+' · Solo free roam':home.name+' · '+home.district;
   try{localStorage.setItem('metroverse-character',String(index));}catch{}
 }
 $('character').onchange=chooseCharacter;
@@ -658,10 +661,10 @@ const coop=setupCoop($,({x,z,heading,look,driving})=>{
 let indoors=null;
 const locals=[];
 const policeStation=venues.find(venue=>venue.kind==='police');
-const localNames=['Nila','Ravi','Isha','Dev','Tara','Vik','Sam','Zoya','Meera','Noah','Priya','Leena'];
+const localNames=['Anika','Ravi','Isha','Dev','Kavya','Vik','Sam','Zoya','Meera','Noah','Priya','Leena'];
 const homeLines=[
   'Ravi upstairs says my music is too loud. His delivery boxes are blocking our stairs again.',
-  'Nila has a point about the boxes, but she was playing music past midnight.' ,
+  'Anika has a point about the boxes, but she was playing music past midnight.' ,
   'I just got back from the metro. Harbor Station is busy today.',
   'The apartment is a good place to catch up before your next dispatch.'
 ];
@@ -673,7 +676,11 @@ const streetLines=[
 ];
 function addLocal(x,z,index,home=null,radius=0,line){
   const model=avatar.clone(true);
-  dress(model,index%looks.length);
+  const localLook=[3,0,1,2,4,2,0,3,1,0,4,1][index%localNames.length];
+  dress(model,localLook);
+  const appearance=model.userData.appearance;
+  model.userData.appearance={...appearance,face:appearance.face*(.94+(index%5)*.027),
+    build:appearance.build*(.92+(index%6)*.036),shape:index%11};
   model.children[0].material=material(home===policeStation?0x334e9a:[0xbf657c,0x2d829e,0xe3b563,0x619470,0x8181af][index%5]);
   model.scale.setScalar(.87+(index%4)*.07);
   model.visible=false;
@@ -2860,7 +2867,7 @@ function startJob(kind){
 }
 function beginDispatchJob(kind){
   job={kind,phase:dispatchJobs[kind]?kind:kind==='vault'?'bank':kind==='duo'?'duoSignal':kind==='harbor'?'buoyOut':kind==='safari'?'safariObserve':kind==='tower'?'towerPickup':'patient',time:0,sightings:new Set()};
-  if(kind==='duo'&&lead===2){lead=0;syncTeamLook();}
+  if(kind==='duo'&&lead>=2){lead=0;syncTeamLook();}
   jobResult='';
   onJobVenue(indoors);
   jobMenu.close();
@@ -3448,7 +3455,7 @@ companion.children.at(-1).visible=false;
 scene.add(companion);
 let lead=Number($('character').value)||0,following=true,teamNotice='',teamNoticeTime=0;
 const initialProfile=()=>({energy:100,hygiene:100,fitness:0,shirt:null});
-const campaign={postcards:[],vehicleKits:[],ownedVehicles:[],bond:28,credits:120,memory:'',profiles:[initialProfile(),initialProfile(),initialProfile()]};
+const campaign={postcards:[],vehicleKits:[],ownedVehicles:[],bond:28,credits:120,memory:'',profiles:looks.map(()=>initialProfile())};
 try{
   const saved=JSON.parse(localStorage.getItem('metroverse-campaign'));
   if(saved){
@@ -3523,7 +3530,7 @@ $('character').onchange=()=>{
 syncTeamLook();
 function switchLead(){
   if(paused||active||transfer||race||wanted){teamMessage('Switch leads when on foot and clear of patrols.');return;}
-  if(lead===2){
+  if(lead>=2){
     lead=0;
   }else{
     partners[lead]={x:player.position.x,z:player.position.z,venue:indoors};
@@ -3541,7 +3548,7 @@ function switchLead(){
   teamMessage(looks[lead].name+' is leading');
 }
 function togglePartner(){
-  if(lead===2){teamMessage('Switch to Ari or Maya to use partner commands.');return;}
+  if(lead>=2){teamMessage('Switch to Ari or Maya to use partner commands.');return;}
   following=!following;
   teamMessage(looks[1-lead].name+(following?' is following':' is holding position'));
 }
@@ -3731,7 +3738,7 @@ function openBoxing(){
     button.textContent=name;
     button.onclick=()=>{
       const opponent=avatar.clone(true);
-      dress(opponent,index%looks.length);
+      dress(opponent,[0,3,2][index]);
       opponent.visible=true;
       scene.add(opponent);
       const {x,z}=indoors.room;
@@ -4095,7 +4102,7 @@ for(const [index,spec] of [
 ].entries()){
   const [x,z,activity]=spec;
   const person=avatar.clone(true);
-  dress(person,index%looks.length);
+  dress(person,[3,4,1,0,2,3,1,4,2,0][index]);
   scene.add(person);
   beachVisitors.push({person,x,z,activity});
   if(activity==='sit'){
@@ -4372,7 +4379,7 @@ function frame(time){
     const sighting=safariSpot();
     $('team-tools').hidden=paused||Boolean(active);
     $('hold-partner').textContent=following?'Hold · Y':'Follow · Y';
-    $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
+    $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?looks[lead].name+' · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
     const foundry=fuelPrompt()||foundryAction();
     const bus=metroPrompt()||busPrompt();
     const postcard=nearbyPostcard();
