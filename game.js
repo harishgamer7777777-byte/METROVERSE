@@ -523,13 +523,30 @@ function dress(mesh,index) {
   mesh.children[7].material=faces[index]||faces[0];
 }
 const portrait=$('portrait').getContext('2d');
+let portraitAtlas=null;
+function renderCharacterPortrait(index,look){
+  if(!portraitAtlas){paintFace(portrait,look,true);return;}
+  const width=portraitAtlas.naturalWidth/3,height=portraitAtlas.naturalHeight/2;
+  portrait.clearRect(0,0,portrait.canvas.width,portrait.canvas.height);
+  portrait.drawImage(portraitAtlas,(index%3)*width+2,Math.floor(index/3)*height+2,
+    width-4,height-4,0,0,portrait.canvas.width,portrait.canvas.height);
+}
+fetch('/hpx-portraits.b64').then(async response=>{
+  if(!response.ok)return;
+  const image=new Image();
+  image.src='data:image/png;base64,'+(await response.text()).trim();
+  await image.decode();
+  portraitAtlas=image;
+  const index=Math.round(T.MathUtils.clamp(Number($('character').value)||0,0,looks.length-1));
+  renderCharacterPortrait(index,looks[index]);
+}).catch(()=>{});
 try{$('character').value=localStorage.getItem('metroverse-character')||'0';}catch{}
 function chooseCharacter(){
   const index=T.MathUtils.clamp(Number($('character').value)||0,0,looks.length-1);
   const look=looks[index]||looks[0];
   const home=venues.find(venue=>venue.owner===index)||venues.find(venue=>venue.owner===0);
   dress(avatar,index);
-  paintFace(portrait,look,true);
+  renderCharacterPortrait(index,look);
   $('portrait').setAttribute('aria-label',look.name+' portrait');
   $('home-preview').textContent=index>2?look.name+' · Solo free roam':home.name+' · '+home.district;
   try{localStorage.setItem('metroverse-character',String(index));}catch{}
@@ -3518,7 +3535,7 @@ function syncTeamLook(){
   chooseCharacter();
   styleFigure(avatar,lead);
   const look=looks[lead]||looks[0];
-  paintFace(portrait,{...look,shirt:profile().shirt??look.shirt},true);
+  renderCharacterPortrait(lead,{...look,shirt:profile().shirt??look.shirt});
   const other=partnerIndex();
   if(other!==null)styleFigure(companion,other);
 }
