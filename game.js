@@ -299,6 +299,93 @@ function tickCityBus(dt){
     player.aabbNeedsUpdate=true;
   }
 }
+const metroTerminals=venues.filter(venue=>venue.kind==='metro');
+const railHeight=58;
+const railVector=new T.Vector3(metroTerminals[1].doorX-metroTerminals[0].doorX,0,
+  metroTerminals[1].doorZ-metroTerminals[0].doorZ);
+const railLength=railVector.length();
+const railAngle=Math.atan2(railVector.x,railVector.z);
+const railBridge=new T.Group();
+railBridge.rotation.y=railAngle;
+railBridge.position.set((metroTerminals[0].doorX+metroTerminals[1].doorX)/2,railHeight,
+  (metroTerminals[0].doorZ+metroTerminals[1].doorZ)/2);
+scene.add(railBridge);
+box(railBridge,0,-.44,0,4.4,.72,railLength+15,0x58646a);
+for(const x of [-1.03,1.03])box(railBridge,x,-.045,0,.11,.13,railLength+15,0xaab2b2);
+for(let z=-railLength/2;z<railLength/2;z+=4)
+  box(railBridge,0,-.07,z,2.64,.10,.29,0x38464d);
+for(const station of metroTerminals){
+  box(scene,station.doorX,railHeight-.44,station.doorZ,9,.7,13,0x68717a);
+  for(const dx of [-3.4,3.4])box(scene,station.doorX+dx,railHeight/2,station.doorZ+2,.65,railHeight,.65,0x67757b);
+  sign(station.name.toUpperCase(),station.doorX,railHeight+2.4,station.doorZ+3,0,7);
+}
+const metroTrain=new T.Group();
+scene.add(metroTrain);
+for(const offset of [-5.9,5.9]){
+  box(metroTrain,0,.30,offset,2.87,.53,11.25,0x526776);
+  box(metroTrain,0,2.39,offset,2.87,.28,11.25,0x526776);
+  box(metroTrain,0,1.67,offset+5.55,2.74,.92,.14,0x517585);
+  box(metroTrain,0,1.67,offset-5.55,2.74,.92,.14,0x517585);
+  for(const side of [-1,1]){
+    box(metroTrain,side*1.41,.86,offset,.11,.53,11.10,0x4d9994);
+    for(let i=-2;i<=2;i++){
+      box(metroTrain,side*1.40,1.61,offset+i*1.84,.12,.80,.13,0x58717e);
+      box(metroTrain,side*.97,.72,offset+i*1.84,.58,.20,1.45,0x776e89);
+    }
+  }
+}
+metroTrain.rotation.y=railAngle;
+let metroFrom=0,metroClock=0,metroRider=false,metroArrived=false;
+const metroDwell=7,metroTravel=12;
+function metroPrompt(){
+  if(metroRider)return metroArrived?'Exit at '+metroTerminals[metroFrom].name+' · F':'Riding to '+metroTerminals[1-metroFrom].name;
+  if(active||indoors||race||bout||transfer||busRider)return '';
+  const stop=availableVenue();
+  if(stop?.kind!=='metro')return '';
+  return stop===metroTerminals[metroFrom]&&metroClock<metroDwell?'Board elevated metro · F':'Wait for elevated metro · F';
+}
+function useMetro(){
+  const prompt=metroPrompt();
+  if(!prompt)return false;
+  if(metroRider){
+    if(metroArrived){
+      const stop=metroTerminals[metroFrom];
+      player.position.set(stop.doorX,.52,stop.doorZ);
+      player.velocity.setZero();
+      player.aabbNeedsUpdate=true;
+      metroRider=false;
+    }
+  }else if(prompt.startsWith('Board')){
+    metroRider=true;
+    metroArrived=false;
+    orbit=railAngle+(metroFrom?Math.PI:0);
+    keys.clear();
+    pointerKeys.clear();
+  }else{
+    const remaining=metroClock<metroDwell?metroDwell-metroClock+metroTravel:metroDwell+metroTravel-metroClock;
+    sayCombat('Train arrives in '+Math.ceil(remaining)+' seconds');
+  }
+  return true;
+}
+function tickMetro(dt){
+  metroClock+=dt;
+  if(metroClock>=metroDwell+metroTravel){
+    metroClock-=metroDwell+metroTravel;
+    metroFrom=1-metroFrom;
+    metroArrived=metroRider;
+  }
+  if(metroClock>=metroDwell)metroArrived=false;
+  const from=metroTerminals[metroFrom],to=metroTerminals[1-metroFrom];
+  const progress=T.MathUtils.smoothstep(metroClock,metroDwell,metroDwell+metroTravel);
+  metroTrain.position.set(T.MathUtils.lerp(from.doorX,to.doorX,progress),railHeight,
+    T.MathUtils.lerp(from.doorZ,to.doorZ,progress));
+  if(metroRider){
+    player.position.set(metroTrain.position.x+Math.sin(railAngle)*4,railHeight+1,metroTrain.position.z+Math.cos(railAngle)*4);
+    player.velocity.setZero();
+    player.aabbNeedsUpdate=true;
+  }
+}
+tickMetro(0);
 const tower=buildTower(scene,solid,body,C,box,sign);
 const home=buildHome(scene,solid,body,C,box,sign);
 
@@ -658,7 +745,7 @@ function tickVenueDoors(dt){
 }
 function useVenue(){
   if(paused||bout)return;
-  if(useCityBus())return;
+  if(useMetro()||useCityBus())return;
   if(tower.riding())return;
   if(useFoundry())return;
   const homeAction=homePrompt();
@@ -676,13 +763,7 @@ function useVenue(){
   }
   if(race){leaveRace();return;}
   if(!job&&!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4){enterRace();return;}
-  const venue=availableVenue();
-  if(venue?.kind!=='metro')return;
-  const minutes=Math.floor(hour*60);
-  if(minutes%30>=5){sayCombat('Next metro at '+transitClock(minutes+30-minutes%30));return;}
-  const destination=venues.find(other=>other.kind==='metro'&&other!==venue);
-  player.position.set(destination.doorX,.52,destination.doorZ);
-  player.velocity.setZero();
+
 }
 $('venue').onclick=useVenue;
 $('venue').addEventListener('pointerdown',event=>{
@@ -1112,7 +1193,7 @@ for(const station of venues.filter(venue=>venue.kind==='metro')){
   box(scene,station.doorX,2.24,z,5.8,.18,2.4,0x31616b);
   for(const x of [-2.7,2.7])box(scene,station.doorX+x,1.15,z,.16,2.25,.16,0x486973);
   box(scene,station.doorX+1.9,.51,z,.85,.14,.44,0xa6ccd0);
-  sign('METRO · EVERY 30 MIN',station.doorX,2.62,z+side*.1,side>0?0:Math.PI,5.9);
+  sign('METRO · CENTRAL / HARBOR',station.doorX,2.62,z+side*.1,side>0?0:Math.PI,5.9);
 }
 const scheduledFlight=aircraftMesh({aircraft:'plane',color:0xf3e6d4});
 scene.add(scheduledFlight);
@@ -1441,7 +1522,7 @@ function cancelTransfer(){
   transferPose=null;
 }
 function interact(){
-  if(busRider)return;
+  if(busRider||metroRider)return;
   if(bout&&!paused){finishBout('Left the ring');return;}
   if(paused||race||transfer||tower.riding())return;
   if(!active&&home.atEntry(position())){home.toggleEntry(position());return;}
@@ -1495,6 +1576,7 @@ function interact(){
   }
 }
 function reset(){
+  metroRider=false;
   clearLeisure();
   golfRun=null;
   golfBall.visible=false;
@@ -2743,7 +2825,7 @@ function garageBalance(){
   return 'Credits: '+campaign.credits+(garageOverride?' · Full garage access':'');
 }
 function openGarage(){
-  if(paused||active||transfer||race||garage.open)return;
+  if(metroRider||busRider||paused||active||transfer||race||garage.open)return;
   keys.clear();
   pointerKeys.clear();
   $('garage-status').textContent=indoors?.kind==='showroom'?'Showroom · Buy with credits. Spawn outside. '+garageBalance():indoors?'Go outside to spawn a vehicle.':garageBalance();
@@ -3082,7 +3164,7 @@ function openPhone(){
   const stats=profile();
   $('phone-team').textContent=looks[lead].name+' · '+(partnerIndex()===null?'Solo':bondName()+' · Bond '+campaign.bond+'/100 · '+(following?'Partner following':'Partner holding'));
   $('phone-condition').textContent='Energy '+Math.ceil(stats.energy)+'% · Hygiene '+Math.ceil(stats.hygiene)+'% · Fitness '+stats.fitness;
-  $('phone-weather').textContent='Westfield flights every 2 hours · Metro every 30 minutes | Now '+weather()+' · '+forecast[next%4]+' forecast at '+String(next*6%24).padStart(2,'0')+':00';
+  $('phone-weather').textContent='Westfield flights every 2 hours · Elevated metro shuttles between Central and Harbor | Now '+weather()+' · '+forecast[next%4]+' forecast at '+String(next*6%24).padStart(2,'0')+':00';
   const completed=Object.keys(jobNames).filter(jobCleared).length;
   const chapter=nextChapterTask()?.chapter;
   $('phone-money').textContent='Credits '+campaign.credits+' · Jobs '+completed+'/'+Object.keys(jobNames).length+
@@ -3493,12 +3575,13 @@ function frame(time){
     tickVenueDoors(dt);
     world.broadphase.dirty=true;
     if(transfer)tickTransfer(dt);
-    else if(!busRider&&!tower.riding()&&(!race||race.time>=0))move(dt);
+    else if(!metroRider&&!busRider&&!tower.riding()&&(!race||race.time>=0))move(dt);
     if(race)updateRace(dt);else updateJob(dt);
     tickBout(dt);
     tickSpeedTrap();
     tickAirport();
     tickCityBus(dt);
+    tickMetro(dt);
     tickLeisure(dt);
     tickGolf(dt);
     tickRadio(dt);
@@ -3682,10 +3765,10 @@ function frame(time){
     $('hold-partner').textContent=following?'Hold · Y':'Follow · Y';
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
     const foundry=foundryAction();
-    const bus=busPrompt();
+    const bus=metroPrompt()||busPrompt();
     const outdoorActivity=golfPrompt()||leisurePrompt();
-    $('venue').hidden=paused||!(outdoorActivity||bus||bout||foundry||venue?.kind==='metro'||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
-    $('venue').textContent=(jobPrompt?'':outdoorActivity)||bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':venue?.kind==='metro'?'Ride metro · F':''));
+    $('venue').hidden=paused||!(outdoorActivity||bus||bout||foundry||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
+    $('venue').textContent=(jobPrompt?'':outdoorActivity)||bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':''));
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     const local=nearbyLocal();
     $('talk').hidden=paused||(!local&&!partnerNearby())||Boolean(active);
