@@ -114,7 +114,12 @@ const venues = [
   { name:'Metro Police Station',x:-20,z:60,doorX:-20,doorZ:48,kind:'police',color:0x4b6695 },
   { name:'Common Ground Café',x:-60,z:20,doorX:-60,doorZ:8,kind:'cafe',color:0xbb7958 },
   { name:'Ironline Gym',x:20,z:60,doorX:20,doorZ:48,kind:'gym',color:0x4e888d },
-  { name:'Threadline Outfitters',x:-60,z:60,doorX:-60,doorZ:48,kind:'shop',color:0x946286 }
+  { name:'Threadline Outfitters',x:-60,z:60,doorX:-60,doorZ:48,kind:'shop',color:0x946286 },
+  {name:'Cedar Boxing Arena',x:-60,z:-60,doorX:-60,doorZ:-48,kind:'boxing',color:0x865458},
+  {name:'Foundry Auto Showroom',x:60,z:100,doorX:60,doorZ:88,kind:'showroom',color:0x507782},
+  {name:'Cedar Fruit Shop',x:-20,z:100,doorX:-20,doorZ:88,kind:'fruit',color:0x799760},
+  {name:'Gripline Tyre Shop',x:100,z:60,doorX:100,doorZ:48,kind:'tyre',color:0x665d80},
+  {name:'Oakline Renovations',x:-100,z:60,doorX:-100,doorZ:48,kind:'renovation',color:0xa78563}
 ];
 function sign(text,x,y,z,rotation,width=13) {
   const canvas=document.createElement('canvas');
@@ -331,7 +336,48 @@ for(const [index,venue] of venues.entries()){
   for(const side of [-1,1])solid(x+side*9.5,2,z,.6,4,17,0x526884);
   sign(venue.name,x,3,z+8.17,Math.PI,10);
   box(scene,x,.025,z-5.6,4,.05,2,0x59c9ac);
+  if(venue.kind==='boxing'){
+    box(scene,x,.09,z+2,8,.18,8,0x465985);
+    for(const dx of [-4,4])for(const dz of [-2,6])box(scene,x+dx,.78,z+dz,.16,1.55,.16,0xc7d2d8);
+    for(const y of [.53,.88,1.23]){
+      for(const dx of [-4,4])box(scene,x+dx,y,z+2,.045,.045,8,0xe26c61);
+      for(const dz of [-2,6])box(scene,x,y,z+dz,8,.045,.045,0xe26c61);
+    }
+  }
+  if(venue.kind==='showroom'){
+    for(const [offset,color,style] of [[-5,0xe95050,'coupe'],[5,0x54b2a9,'utility']]){
+      const display=createRoadCar(color,style);
+      display.position.set(x+offset,.17,z+3.6);
+      display.rotation.y=.38;
+      scene.add(display);
+    }
+  }
+  if(['fruit','tyre','renovation'].includes(venue.kind)){
+    for(const dx of [-3,0,3]){
+      solid(x+dx,.52,z+3.2,2,1.04,1,0x947a61);
+      if(venue.kind==='tyre'){
+        const tyre=new T.Mesh(new T.TorusGeometry(.26,.115,10,20),material(0x29353d));
+        tyre.position.set(x+dx,1.42,z+3.2);
+        scene.add(tyre);
+        continue;
+      }
+      for(let i=0;i<3;i++)box(scene,x+dx+(i-1)*.49,1.23,z+3.2,.36,.38,.42,
+        venue.kind==='fruit'?[0xe6664d,0xf2ab48,0x829c52][i]:[0x9b8067,0xb2a08a,0xcbba9d][i]);
+    }
+  }
   if(venue.kind==='home'){
+    solid(x-4,2.19,z+4.67,8.3,.24,5.5,0x9f9584);
+    solid(x-4,2.62,z+7.19,7.85,.62,.25,0x6f7b86);
+    solid(x-5.3,2.52,z+4.95,2.2,.42,2.95,0x5f7891);
+    box(scene,x-5.3,2.8,z+5.9,1.98,.15,.79,0xe1ded3);
+    const stairRun=5,stairRise=2.31,stairAngle=-Math.atan2(stairRise,stairRun);
+    const stairBody=body(x-7.85,1.04,z-.56,new C.Box(new C.Vec3(.83,.12,Math.hypot(stairRun,stairRise)/2)));
+    stairBody.quaternion.setFromEuler(stairAngle,0,0);
+    stairBody.aabbNeedsUpdate=true;
+    for(let i=0;i<13;i++){
+      const f=(i+.5)/13;
+      box(scene,x-7.85,f*stairRise-.07,z-3.06+f*stairRun,1.66,.14,stairRun/13,0xa89e8d);
+    }
     box(scene,x-5,.015,z+3,7,.04,7,venue.color);
     box(scene,x+4,.015,z-1,7,.04,5,0x8598a2);
     solid(x,.85,z+6.4,.35,1.7,3.6,0x627281);
@@ -385,8 +431,8 @@ const locals=[];
 const policeStation=venues.find(venue=>venue.kind==='police');
 const localNames=['Nila','Ravi','Isha','Dev','Tara','Vik','Sam','Zoya','Meera','Noah','Priya','Leena'];
 const homeLines=[
-  'Make yourself comfortable. Everyone’s in for the evening.',
-  'The race shuttle leaves from Circuit Gate, south of downtown.',
+  'Ravi upstairs says my music is too loud. His delivery boxes are blocking our stairs again.',
+  'Nila has a point about the boxes, but she was playing music past midnight.' ,
   'I just got back from the metro. Harbor Station is busy today.',
   'The apartment is a good place to catch up before your next dispatch.'
 ];
@@ -513,7 +559,12 @@ function useVenue(){
   if(!active&&tower.request(position()))return;
   const sighting=safariSpot();
   if(sighting){recordSighting(sighting);return;}
-  if(activityAvailable()){openActivities();return;}
+  if(activityAvailable()){
+    if(indoors.kind==='showroom')openGarage();
+    else if(indoors.kind==='boxing')openBoxing();
+    else openActivities();
+    return;
+  }
   if(race){leaveRace();return;}
   if(!job&&!active&&!indoors&&distanceTo(circuitGate.x,circuitGate.z)<4){enterRace();return;}
   const venue=availableVenue();
@@ -952,7 +1003,8 @@ function useFoundry(){
   if(distanceTo(foundryService.x,foundryService.z)<5){
     if(Math.abs(active.speed)>1.4){sayCombat('Stop in the service bay first');return true;}
     active.condition=100;
-    sayCombat('Vehicle fully repaired');
+    if(campaign.tyreVoucher){active.newTyres=true;campaign.tyreVoucher=false;saveCampaign();}
+    sayCombat(active.newTyres?'Repaired · Fresh tyres fitted':'Vehicle fully repaired');
     return true;
   }
   foundryTrial={vehicle:active,gate:1,time:0};
@@ -1459,7 +1511,7 @@ function move(dt){
     orbit-=turn;
     car.physics.quaternion.setFromEuler(0,car.heading,0);
     car.physics.aabbNeedsUpdate=true;
-    const traction=1-Math.exp(-dt*(car.airborne?1.15:boost?14:onGrass?4:weather()==='Rain'?5.5:8));
+    const traction=1-Math.exp(-dt*(car.airborne?1.15:boost?14:onGrass?4:weather()==='Rain'?(car.newTyres?7:5.5):8));
     car.physics.velocity.x=T.MathUtils.lerp(car.physics.velocity.x,Math.sin(car.heading)*car.speed,traction);
     car.physics.velocity.z=T.MathUtils.lerp(car.physics.velocity.z,Math.cos(car.heading)*car.speed,traction);
   }else{
@@ -2209,7 +2261,7 @@ function openGarage(){
   if(paused||active||transfer||race||garage.open)return;
   keys.clear();
   pointerKeys.clear();
-  $('garage-status').textContent=indoors?'Go outside to spawn a vehicle.':garageBalance();
+  $('garage-status').textContent=indoors?.kind==='showroom'?'Showroom · Buy with credits. Spawn outside. '+garageBalance():indoors?'Go outside to spawn a vehicle.':garageBalance();
   $('garage-search').value='';
   filterGarage();
   garage.showModal();
@@ -2316,6 +2368,8 @@ const campaign={ownedVehicles:[],bond:28,credits:120,memory:'',profiles:[initial
 try{
   const saved=JSON.parse(localStorage.getItem('metroverse-campaign'));
   if(saved){
+    campaign.renovated=saved.renovated===true;
+    campaign.tyreVoucher=saved.tyreVoucher===true;
     campaign.ownedVehicles=Array.isArray(saved.ownedVehicles)?models.filter(model=>saved.ownedVehicles.includes(model.name)).map(model=>model.name):[];
     campaign.bond=T.MathUtils.clamp(Number(saved.bond)||0,0,100);
     campaign.credits=Math.max(0,Number(saved.credits)||0);
@@ -2323,6 +2377,15 @@ try{
     for(const [index,profile] of campaign.profiles.entries())Object.assign(profile,saved.profiles?.[index]||{});
   }
 }catch{}
+function updateHomeDecor(){
+  for(const venue of venues.filter(venue=>venue.kind==='home')){
+    if(!venue.renovationPiece){
+      venue.renovationPiece=box(scene,venue.room.x-2.8,2.339,venue.room.z+4.3,2.4,.045,3.4,0x488a83);
+    }
+    venue.renovationPiece.visible=Boolean(campaign.renovated);
+  }
+}
+updateHomeDecor();
 function saveCampaign(){
   try{localStorage.setItem('metroverse-campaign',JSON.stringify(campaign));}catch{}
 }
@@ -2489,7 +2552,65 @@ $('open-phone').onclick=openPhone;
 for(const [id,choice] of [['remember-kind','Help first'],['remember-bold','Take the lead']]){
   $(id).onclick=()=>{campaign.memory=choice;saveCampaign();$('phone-memory').textContent='Origin choice: '+choice;};
 }
+function openBoxing(){
+  keys.clear();
+  pointerKeys.clear();
+  const output=$('activity-hint'),list=$('activity-options');
+  $('activity-place').textContent='Cedar Boxing Arena';
+  const opponents=[{name:'Ravi “Quickstep”',window:[580,1350]},{name:'Nila “North Star”',window:[390,1000]},{name:'Dev “Ironline”',window:[260,760]}];
+  const action=(label,run)=>{
+    const button=document.createElement('button');
+    button.textContent=label;
+    button.onclick=run;
+    list.append(button);
+  };
+  const pair=()=>{
+    output.textContent='Choose an opponent. Strike on the opening or guard to block.';
+    list.replaceChildren();
+    for(const opponent of opponents)action(opponent.name,()=>match(opponent));
+  };
+  function match(opponent){
+    let exchange=0,playerScore=0,opponentScore=0;
+    function next(){
+      list.replaceChildren();
+      if(exchange>=6){
+        const win=playerScore>opponentScore;
+        if(win){campaign.credits+=30;saveCampaign();}
+        output.textContent=(win?'Win · +30 credits':playerScore===opponentScore?'Draw':'Loss')+' · '+playerScore+'–'+opponentScore;
+        action('Choose another opponent',pair);
+        return;
+      }
+      const [opens,closes]=opponent.window;
+      const start=performance.now();
+      output.textContent='Exchange '+(exchange+1)+'/6 · '+playerScore+'–'+opponentScore;
+      const cue=document.createElement('p');
+      list.append(cue);
+      const signal=()=>{
+        if(!cue.isConnected||!activities.open)return;
+        const elapsed=performance.now()-start;
+        cue.textContent=elapsed<opens?'Opponent guarding':elapsed<closes?'Opening · Strike now':'Opening closed';
+        requestAnimationFrame(signal);
+      };
+      requestAnimationFrame(signal);
+      action('Strike',()=>{
+        const elapsed=performance.now()-start;
+        if(elapsed>=opens&&elapsed<closes)playerScore++;
+        else opponentScore++;
+        exchange++;
+        next();
+      });
+      action('Guard',()=>{exchange++;next();});
+    }
+    next();
+  }
+  pair();
+  activities.showModal();
+}
 const activityList={
+  boxing:[],showroom:[],
+  fruit:[{name:'Buy a fruit basket',cost:8,energy:22}],
+  tyre:[{name:'Buy a tyre service voucher',cost:15,tyres:true}],
+  renovation:[{name:'Refurnish the upstairs bedroom',cost:25,renovate:true}],
   home:[{name:'Shower',cost:0,hygiene:100},{name:'Rest',cost:0,energy:100}],
   cafe:[{name:'Meal and drinks',cost:14,energy:28,bond:8}],
   gym:[{name:'Train together',cost:10,energy:-12,hygiene:-22,fitness:1,bond:7}],
@@ -2514,6 +2635,8 @@ function openActivities(){
       if(campaign.credits<activity.cost){$('activity-hint').textContent='You need more credits. Complete a city job to earn some.';return;}
       const stats=profile();
       campaign.credits-=activity.cost;
+      if(activity.tyres)campaign.tyreVoucher=true;
+      if(activity.renovate){campaign.renovated=true;updateHomeDecor();}
       if(activity.energy)stats.energy=T.MathUtils.clamp(stats.energy+activity.energy,0,100);
       if(activity.hygiene)stats.hygiene=T.MathUtils.clamp(stats.hygiene+activity.hygiene,0,100);
       if(activity.fitness)stats.fitness=Math.min(8,stats.fitness+activity.fitness);
@@ -2848,7 +2971,7 @@ function frame(time){
     $('team-summary').textContent=teamNoticeTime?teamNotice:(partnerIndex()===null?'Kai · Solo':looks[lead].name+' + '+looks[1-lead].name+' · '+bondName());
     const foundry=foundryAction();
     $('venue').hidden=paused||!(foundry||venue?.kind==='metro'||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
-    $('venue').textContent=foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?'Activities · F':race?'Return to city · F':atGate?'Enter circuit · F':venue?.kind==='metro'?'Ride metro · F':'');
+    $('venue').textContent=foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':venue?.kind==='metro'?'Ride metro · F':'');
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
     const local=nearbyLocal();
     $('talk').hidden=paused||(!local&&!partnerNearby())||Boolean(active);
