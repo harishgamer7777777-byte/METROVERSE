@@ -255,7 +255,10 @@ const busRoute=[
 let busLeg=1,busWait=0,busAt=null,busRider=false;
 cityBus.position.set(busRoute[0].x,0,busRoute[0].z);
 function busPrompt(){
-  if(busRider)return busAt?'Get off at '+busAt.name+' · F':'On the bus · Next stop soon';
+  if(busRider){
+    const next=Array.from({length:busRoute.length},(_,offset)=>busRoute[(busLeg+offset)%busRoute.length].stop).find(Boolean);
+    return busAt?'Get off at '+busAt.name+' · F':'Next stop: '+next.name;
+  }
   if(active||indoors||race||transfer||bout)return '';
   const stop=transitStops.find(candidate=>distanceTo(candidate.x,candidate.z)<4.5);
   return !stop?'':busAt===stop?'Board city bus · F':'Wait here for the city bus';
@@ -868,6 +871,10 @@ const models=[
   {name:'Westfield H-12 Helicopter',desc:'Vertical lift and hover',variant:'h12',aircraft:'heli',color:0x438a80,top:22,accel:9},
   {name:'Air Guard F-45 Jet',desc:'Fast fictional fighter',variant:'f45',aircraft:'jet',color:0x838e9e,top:48,accel:18},
   {name:'Sable Twin Transport',desc:'Twin-engine runway aircraft',variant:'twin',aircraft:'plane',color:0xdcd8c0,top:33,accel:12},
+  {name:'Cedar Club Coupe',desc:'Light retro coupe with quick steering',variant:'coupe',color:0x9d584a,top:32,accel:19},
+  {name:'Marina Shuttle',desc:'Utility passenger van',variant:'van',color:0x5a869f,top:24,accel:11},
+  {name:'Nightline Sprint',desc:'High-geared road cruiser',variant:'cruiser',color:0x34494c,top:34,accel:18,bike:true},
+  {name:'Fernwild Scrambler',desc:'Off-road motorcycle tuned for loose terrain',variant:'rally',color:0xbd955c,top:27,accel:22,bike:true},
   {name:'Trail Dirt Bike',desc:'Stunt motorcycle',variant:'dirt',color:0xffa73f,top:28,accel:17,bike:true}
 ];
 const cars=[
@@ -1301,7 +1308,27 @@ const cameraViews=['Chase','Wide','Face','First person'];
 let jumpQueued=false;
 const keys=new Set();
 const pointerKeys=new Map();
-const nowDown=(...codes)=>codes.some(code=>keys.has(code)||[...pointerKeys.values()].includes(code));
+const gamepadKeys=new Set();
+const nowDown=(...codes)=>codes.some(code=>keys.has(code)||gamepadKeys.has(code)||[...pointerKeys.values()].includes(code));
+let padButtons=[];
+function pollController(enabled){
+  gamepadKeys.clear();
+  const pad=Array.from(navigator.getGamepads?.()??[]).find(candidate=>candidate?.mapping==='standard');
+  if(!pad){padButtons=[];return;}
+  const pressed=pad.buttons.map(button=>button.pressed);
+  if(enabled){
+    if(pad.axes[1]<-.24||pressed[12]||active&&pressed[7])gamepadKeys.add('KeyW');
+    if(pad.axes[1]>.24||pressed[13])gamepadKeys.add('KeyS');
+    if(pad.axes[0]<-.24||pressed[14])gamepadKeys.add('KeyA');
+    if(pad.axes[0]>.24||pressed[15])gamepadKeys.add('KeyD');
+    if(pressed[6]||pressed[4])gamepadKeys.add('ShiftLeft');
+    if(bout&&pressed[6])gamepadKeys.add('KeyF');
+    for(const [index,action] of [[0,interact],[1,useVenue],[2,()=>{if(bout)boxingPunch();else if(!active)jumpQueued=true;}],[3,cycleView]]){
+      if(pressed[index]&&!padButtons[index])action();
+    }
+  }
+  padButtons=pressed;
+}
 const focus=new T.Vector3(),eye=new T.Vector3(),delta=new T.Vector3();
 const ray=new T.Raycaster();
 const minimap=$('map').getContext('2d');
@@ -1808,6 +1835,24 @@ const locations=[
 ].map(location=>({name:location.name,x:location.doorX??location.x,z:location.doorZ??location.z}));
 const overview=$('overview').getContext('2d');
 const destinations=$('map-locations');
+const mapSearch=document.createElement('input');
+mapSearch.type='search';
+mapSearch.placeholder='Search map destinations';
+mapSearch.setAttribute('aria-label','Search map destinations');
+destinations.before(mapSearch);
+const mapCount=document.createElement('small');
+mapCount.setAttribute('role','status');
+mapSearch.after(mapCount);
+mapSearch.addEventListener('input',filterDestinations);
+function filterDestinations(){
+  const terms=mapSearch.value.trim().toLowerCase().split(/\s+/);
+  let count=0;
+  for(const [index,button] of [...destinations.children].entries()){
+    button.hidden=!terms.every(term=>locations[index].name.toLowerCase().includes(term));
+    if(!button.hidden)count++;
+  }
+  mapCount.textContent=count?count+' destinations':'No destinations match';
+}
 function selectWaypoint(location){
   waypoint=location;
   $('map-hint').textContent=location?'Waypoint set for '+location.name+'. Follow the mint square on your minimap.':'Choose a destination to mark it in mint on your minimap.';
@@ -1821,6 +1866,7 @@ locations.forEach((location,index)=>{
   button.onclick=()=>{selectWaypoint(location);mapDialog.close();};
   destinations.append(button);
 });
+filterDestinations();
 $('clear-waypoint').onclick=()=>selectWaypoint(null);
 function drawRoute(ctx,p,target,mapX,mapZ){
   const nearest=value=>roads.reduce((best,road)=>Math.abs(value-road)<Math.abs(value-best)?road:best);
@@ -2943,10 +2989,12 @@ function resize(){
 const daySky=new T.Color(0x95c8e7),nightSky=new T.Color(0x0d172d);
 let last=performance.now();
 let nextHud=0;
+const tripMeters=new WeakMap();
 function frame(time){
   const dt=Math.min(.05,(time-last)/1000);
   last=time;
   const playing=!paused&&!mapDialog.open&&!jobMenu.open&&!puzzle.open&&!garage.open&&!phone.open&&!activities.open&&!$('room').open&&!saveDialog.open;
+  pollController(playing);
   if(playing){
     airNotice=Math.max(0,airNotice-dt);
     if(checkpoint&&!race&&!job){
@@ -2966,6 +3014,7 @@ function frame(time){
     tickSpeedTrap();
     tickAirport();
     tickCityBus(dt);
+    if(active&&Number.isFinite(active.speed))tripMeters.set(active,(tripMeters.get(active)??0)+Math.abs(active.speed)*dt);
     tickFoundry(dt);
     updatePatrol(dt);
     hour=(hour+dt/14)%24;
@@ -3118,7 +3167,7 @@ function frame(time){
     const lift=!active&&!tower.riding()&&tower.onDeck(position());
     const callLift=!active&&tower.canCall(position());
     $('mode').textContent=bout?('BOXING · '+Math.ceil(bout.time)+'s · HP '+Math.max(0,bout.health)+' / '+Math.max(0,bout.rivalHealth)+' · Stamina '+Math.floor(bout.stamina)+(bout.windup?' · GUARD!':'')):active?.aircraft?'FLIGHT · '+Math.round(position().y)+' m · W climb / Shift descend':transfer?(transferPose?.label||'Driver door'):active?.boat?'BOATING':swimming?'SWIMMING':active?.airborne?'AIRBORNE':race?'RACING':active?.bike?'RIDING':active?'DRIVING':'ON FOOT';
-    $('speed').textContent=active?Math.round(Math.abs(active.speed)*(active.boat?1.94384:3.6))+(active.boat?' kn':' km/h'):'';
+    $('speed').textContent=active?Math.round(Math.abs(active.speed)*(active.boat?1.94384:3.6))+(active.boat?' kn':' km/h')+' · '+((tripMeters.get(active)??0)/1000).toFixed(2)+' km'+(active.surface?' · '+active.surface:''):'';
     const entrance=venueDoor();
     $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door&&!towerDoor&&!homeDoor&&!entrance&&!bout);
     $('action').textContent=bout?'Leave ring · E':race?'Race again · R':active?.aircraft?'Leave aircraft · E':nearby?.aircraft?'Board aircraft · E':homeDoor?(home.doorOpen()?'Close home door · E':'Open home door · E'):towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):entrance?(entrance.open?'Walk through doorway':'Open building door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
