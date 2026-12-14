@@ -774,6 +774,34 @@ $('venue').addEventListener('pointerdown',event=>{
 for(const event of ['pointerup','pointercancel','lostpointercapture'])
   $('venue').addEventListener(event,ev=>pointerKeys.delete(ev.pointerId));
 
+function makeRoadLights(mesh,bike){
+  const brake=[],signal=[];
+  for(const side of [-1,1]){
+    const x=side*(bike?.17:.71),z=bike?-.94:-1.89;
+    brake.push(box(mesh,x,bike?.69:.51,z,bike?.12:.26,.073,.038,0xf64545,0xa02b28));
+    signal.push([
+      box(mesh,x*1.18,bike?.70:.49,z,.11,.071,.044,0xffae36,0xfab146),
+      box(mesh,x*1.19,bike?.79:.49,-z,.11,.071,.044,0xffae36,0xfab146)
+    ]);
+  }
+  for(const lamp of [...brake,...signal.flat()])lamp.visible=false;
+  return {brake,signal,mode:0};
+}
+function updateRoadLights(car,time,daylight){
+  if(!car.roadLights)return;
+  const {brake,signal,mode}=car.roadLights;
+  const enabled=!car.robot?.enabled;
+  for(const lamp of brake)lamp.visible=enabled&&car===active&&(car.braking||(daylight<.42&&headlamps));
+  const flash=Math.floor(time/400)%2===0;
+  for(const [index,side] of signal.entries())for(const lamp of side)
+    lamp.visible=enabled&&flash&&(mode===3||mode===index+1);
+}
+function cycleVehicleSignals(){
+  if(paused||!active?.roadLights||active.robot?.enabled)return;
+  const lights=active.roadLights;
+  lights.mode=(lights.mode+1)%4;
+  sayCombat(['Indicators off','Left indicator','Right indicator','Hazard lights'][lights.mode]);
+}
 function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
   const heavy=['loader','haul','tanker'].includes(variant);
   const mesh=createRoadCar(color,heavy?'pickup':variant==='razor'||variant==='strada'?'coupe':variant);
@@ -821,6 +849,7 @@ function makeCar(x,z,color,heading,visualOnly=false,variant=null) {
   const physics=body(x,1.12,z,new C.Box(new C.Vec3(1.03,.63,heavy?2.10:1.86)),heavy?1850:920);
   const car=vehicleDynamics(mesh,physics,heading);
   car.modelSpec={color,variant};
+  car.roadLights=makeRoadLights(mesh,false);
   car.steeringRate=heavy?1.19:variant==='razor'?1.57:variant==='strada'?1.93:1.85;
   return car;
 }
@@ -936,6 +965,7 @@ function makeBike(x,z,model,heading){
   const physics=body(x,.65,z,new C.Box(new C.Vec3(.33,.48,1)),185);
   const bike=vehicleDynamics(mesh,physics,heading,true);
   bike.rider=rider;
+  bike.roadLights=makeRoadLights(mesh,true);
   bike.steeringRate=model.variant==='circuit'?1.72:model.variant==='rally'?2.47:2.25;
   bike.wheelGeometries=[tire,hub];
   bike.wheels=wheels;
@@ -1713,6 +1743,8 @@ window.addEventListener('keydown',event=>{
   if(event.code==='KeyV'||event.code==='KeyP')openGarage();
   if(event.code==='KeyL')toggleHeadlamps();
   if(event.code==='KeyH')horn();
+  if(event.code==='KeyJ')cycleVehicleSignals();
+  if(event.code==='KeyU')toggleEngineSound();
   if(event.code==='KeyT')switchLead();
   if(event.code==='KeyY')togglePartner();
   if(event.code==='KeyI')openPhone();
@@ -1837,6 +1869,7 @@ function move(dt){
     world.broadphase.dirty=true;
   }else if(active){
     const car=active;
+    car.braking=boost||forward<0&&car.speed>.7||forward>0&&car.speed<-.7;
     const onGrass=race&&Math.hypot(car.physics.position.x/trackX,(car.physics.position.z-trackZ)/trackDepth)<.73;
     const surface=onGrass?'grass':race?'asphalt':roadSurface(car.physics.position.x,car.physics.position.z);
     const handling=surfaceHandling[surface];
@@ -3544,7 +3577,52 @@ function filterGarage(){
   }
 }
 $('garage-search').oninput=filterGarage;
-let audio,headlamps=true;
+let audio,headlamps=true,engineSound=false,engineTone=null;
+const drivingControls=document.createElement('div');
+drivingControls.style.cssText='position:fixed;right:12px;top:39%;z-index:6;display:grid;gap:.35rem';
+const signalButton=document.createElement('button');
+const engineButton=document.createElement('button');
+for(const button of [signalButton,engineButton]){
+  button.type='button';
+  button.hidden=true;
+  drivingControls.append(button);
+}
+signalButton.textContent='Indicators · J';
+signalButton.onclick=cycleVehicleSignals;
+engineButton.textContent='Engine audio · U';
+engineButton.onclick=toggleEngineSound;
+document.body.append(drivingControls);
+function toggleEngineSound(){
+  if(!active?.roadLights||paused)return;
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio){sayCombat('Engine audio is unavailable in this browser');return;}
+  try{
+    audio??=new Audio();
+    if(audio.state==='suspended')void audio.resume().catch(()=>{});
+    if(!engineTone){
+      const source=audio.createOscillator(),filter=audio.createBiquadFilter(),volume=audio.createGain();
+      source.type='triangle';
+      filter.type='lowpass';
+      volume.gain.value=0;
+      source.connect(filter).connect(volume).connect(audio.destination);
+      source.start();
+      engineTone={source,filter,volume};
+    }
+    engineSound=!engineSound;
+    sayCombat(engineSound?'Engine audio on':'Engine audio off');
+  }catch{sayCombat('Engine audio could not start');}
+}
+function updateEngineSound(playing){
+  signalButton.hidden=engineButton.hidden=paused||!active?.roadLights;
+  if(!engineTone)return;
+  const car=playing&&engineSound&&active?.roadLights?active:null;
+  const engineTime=audio.currentTime;
+  const load=nowDown('KeyW','ArrowUp')?.9:.28;
+  const rev=car?22+Math.abs(car.speed)*(car.bike?4.1:2.55)+load*21:25;
+  engineTone.source.frequency.setTargetAtTime(rev,engineTime,.095);
+  engineTone.filter.frequency.setTargetAtTime(rev*3.5,engineTime,.095);
+  engineTone.volume.gain.setTargetAtTime(!car?0:car.robot?.enabled?.008:car.bike?.042:.029,engineTime,.10);
+}
 const headlight=new T.SpotLight(0xf5e7ca,0,32,.37,.65,1.45);
 scene.add(headlight,headlight.target);
 function toggleHeadlamps(){
@@ -3795,6 +3873,7 @@ function frame(time){
   }
   const playing=!paused&&!dispatchCall.open&&!mapDialog.open&&!jobMenu.open&&!puzzle.open&&!garage.open&&!phone.open&&!activities.open&&!$('room').open&&!saveDialog.open;
   pollController(playing);
+  updateEngineSound(playing);
   if(playing){
     airNotice=Math.max(0,airNotice-dt);
     if(checkpoint&&!race&&!job){
@@ -3914,6 +3993,7 @@ function frame(time){
       });
     }
     if(car.mesh.userData.rotor&&playing)car.mesh.userData.rotor.rotation.y+=dt*(car===active?22:2);
+    updateRoadLights(car,time,daylight);
     animateRoadCar(car.mesh,car.speed,car.steer,playing?dt:0);
     if(renderer.shadowMap.enabled&&car===active)car.mesh.traverse(part=>{if(part.isMesh)part.castShadow=true;});
     for(const {fork,wheel,rim,front} of car.wheels||[]){
