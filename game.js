@@ -1,3 +1,4 @@
+import { furnishResidence } from './residences.js';
 import * as T from 'three';
 import { exportSave, reviewSave, importSave } from './saves.js';
 import { proving, provingLocations, inProving, buildProving } from './proving-ground.js';
@@ -123,6 +124,48 @@ const venues = [
   {name:'Oakline Renovations',x:-100,z:60,doorX:-100,doorZ:48,kind:'renovation',color:0xa78563},
   {name:'Afterglow Music Lounge',x:-100,z:100,doorX:-100,doorZ:88,kind:'lounge',color:0x775680}
 ];
+const residenceNames=[
+  'Ari’s Apartment','Maya’s Loft','Kai’s Townhouse','Amber Brick House','West End Coach House',
+  'Cedar Porch Villa','Northgate Terrace','Foundry Garden Flat','Riverside Steps House','Meridian Courtyard',
+  'Canal View House','Ironline Corner Home','Harbor Clerestory House','Market Mews','East Avenue Row House',
+  'Lumen Workshop Loft','Sunroom Terrace','Willow Gable','Copper Bay House','Juniper Courtyard',
+  'Crescent Bungalow','Pinecrest Narrow House','Meadow Glass House','Oak Lane Duplex','Stone Porch Villa',
+  'Fern Gate House','Willow Orchard Cottage','East Grove House'
+];
+const numberedHome=(number,data)=>({...data,kind:'home',houseNumber:number,
+  name:'House '+String(number).padStart(2,'0')+' · '+residenceNames[number-1]});
+for(const venue of venues.filter(item=>item.kind==='home')){
+  venue.houseNumber=venue.owner+1;
+  venue.name='House '+String(venue.houseNumber).padStart(2,'0')+' · '+venue.name;
+}
+const homeColours=[0xa48675,0x8c9a9b,0xa79b85,0x729088,0x8f8597,0xb19d88];
+let nextResidenceNumber=4;
+for(let i=0;i<roads.length-1;i++)for(let j=0;j<roads.length-1;j++){
+  const x=roads[i]+20,z=roads[j]+20;
+  if((x===60&&z===-20)||(x===20&&z===-60)||(i+2*j)%7===0||venues.some(item=>item.x===x&&item.z===z))continue;
+  const n=nextResidenceNumber++;
+  const side=n%2?1:-1;
+  venues.push(numberedHome(n,{x,z,doorX:x-2+(n%4)*1.25,doorZ:z+side*12,color:homeColours[n%6],district:'Downtown',exterior:true}));
+}
+const willowLots=[
+  {x:543,z:29,w:11,d:15,h:5,c:0xb3957b,wing:1},
+  {x:579,z:22,w:15,d:11,h:8,c:0x789498,wing:-1},
+  {x:655,z:24,w:12,d:16,h:6,c:0xbab299,wing:1},
+  {x:685,z:43,w:13,d:8,h:5,c:0x9a7f78,wing:-1},
+  {x:685,z:75,w:10,d:12,h:9,c:0x7f8eab,wing:1},
+  {x:650,z:77,w:14,d:10,h:5,c:0xa49877,wing:-1},
+  {x:602,z:77,w:13,d:13,h:7,c:0x8b9e91,wing:-1},
+  {x:555,z:56,w:17,d:10,h:5,c:0xba9a82,wing:1},
+  {x:701,z:-16,w:10,d:8,h:6,c:0x849da1,wing:-1},
+  {x:532,z:102,w:12,d:11,h:4.7,c:0xa79d82,wing:1},
+  {x:728,z:93,w:14,d:13,h:7.3,c:0x759395,wing:-1}
+];
+for(const lot of willowLots){
+  const n=nextResidenceNumber++;
+  const venue=numberedHome(n,{x:lot.x,z:lot.z,doorX:lot.x-lot.w*.25,doorZ:lot.z+lot.d/2+2.1,color:lot.c,district:'Willowbend'});
+  lot.venue=venue;
+  venues.push(venue);
+}
 function sign(text,x,y,z,rotation,width=13) {
   const canvas=document.createElement('canvas');
   canvas.width=512;
@@ -147,6 +190,25 @@ function landmark(venue) {
   const {x,z,doorZ,kind,color,name}=venue;
   const side=Math.sign(doorZ-z);
   const front=z+side*8.1;
+  if(venue.exterior){
+    const n=venue.houseNumber,w=13+(n%5)*1.15,d=14+(n%3)*.75,h=4.6+(n%6)*1.35;
+    solid(x,h/2,z,w,h,d,color);
+    const wingSide=n%2?-1:1;
+    solid(x+wingSide*w*.38,h*.27,z-side*d*.47,w*.52,h*.54,d*.65,color);
+    const roof=box(scene,x,h+.27,z,w+.64,.45,d+.57,0x43565c);
+    roof.rotation.z=n%3===0?.054:-.028;
+    box(scene,x+wingSide*w*.38,h*.54+.18,z-side*d*.47,w*.57,.36,d*.70,0x69787a);
+    const facade=z+side*(d*.5+.04);
+    for(let bay=0;bay<3+(n%2);bay++){
+      const wx=x-w*.33+bay*w*.21;
+      box(scene,wx,h*.69,facade,w*.12,1.22,.085,0x779ca6);
+      box(scene,wx,h*.69-.66,facade,.97,.10,.19,0xbdb49d);
+    }
+    box(scene,venue.doorX,1.2,facade,2.2,2.40,.12,0x415761);
+    box(scene,venue.doorX,.17,venue.doorZ-side*.62,3.35,.23,2.6,0xb2aa98);
+    sign(venue.name,venue.doorX,3.2,facade+side*.16,side>0?0:Math.PI,11);
+    return;
+  }
   const h=kind==='home'?20:kind==='bank'?13:kind==='metro'?5:kind==='hospital'?16:kind==='police'?12:7;
   solid(x,h/2,z,18,h,16,color);
   box(scene,x,h+.35,z,19,.7,17,0x263548);
@@ -662,8 +724,9 @@ chooseCharacter();
 
 for(const [index,venue] of venues.entries()){
   if(venue.kind==='metro')continue;
-  const x=173+(index%3)*25;
-  const z=-20+Math.floor(index/3)*25;
+  const distributedHome=venue.houseNumber>3;
+  const x=distributedHome?1760+(venue.houseNumber%6)*26:173+(index%3)*25;
+  const z=distributedHome?420+Math.floor(venue.houseNumber/6)*26:-20+Math.floor(index/3)*25;
   venue.room={x,z};
   const outward=Math.sign(venue.doorZ-venue.z);
   function entry(px,pz,side){
@@ -721,28 +784,7 @@ for(const [index,venue] of venues.entries()){
     }
   }
   if(venue.kind==='home'){
-    solid(x-4,2.19,z+4.67,8.3,.24,5.5,0x9f9584);
-    solid(x-4,2.62,z+7.19,7.85,.62,.25,0x6f7b86);
-    solid(x-5.3,2.52,z+4.95,2.2,.42,2.95,0x5f7891);
-    box(scene,x-5.3,2.8,z+5.9,1.98,.15,.79,0xe1ded3);
-    const stairRun=5,stairRise=2.31,stairAngle=-Math.atan2(stairRise,stairRun);
-    const stairBody=body(x-7.85,1.04,z-.56,new C.Box(new C.Vec3(.83,.12,Math.hypot(stairRun,stairRise)/2)));
-    stairBody.quaternion.setFromEuler(stairAngle,0,0);
-    stairBody.aabbNeedsUpdate=true;
-    for(let i=0;i<13;i++){
-      const f=(i+.5)/13;
-      box(scene,x-7.85,f*stairRise-.07,z-3.06+f*stairRun,1.66,.14,stairRun/13,0xa89e8d);
-    }
-    box(scene,x-5,.015,z+3,7,.04,7,venue.color);
-    box(scene,x+4,.015,z-1,7,.04,5,0x8598a2);
-    solid(x,.85,z+6.4,.35,1.7,3.6,0x627281);
-    solid(x+5,.42,z-2.4,5,.84,1.7,venue.color);
-    box(scene,x+5,.94,z-3.14,5,.55,.42,venue.color);
-    solid(x+4,.27,z-.65,2.2,.54,1.05,0x8d634b);
-    solid(x-5,.34,z+3,4.4,.68,5.1,0x3c6187);
-    box(scene,x-5,.72,z+4.25,4,.15,1.25,0xe2e1db);
-    solid(x+5,.55,z+4,5.3,1.1,1.6,0x9c6b54);
-    box(scene,x+5,1.35,z+4,.2,.78,2,0x26374c);
+    venue.furnishings=furnishResidence(venue,scene,solid,body,C,box,sign);
   } else if(['cafe','gym','shop'].includes(venue.kind)){
     solid(x,.48,z+3.8,8,.96,1.4,venue.color);
     for(const side of [-1,1]){
@@ -817,7 +859,7 @@ for(const [index,block] of layout.entries()){
 addLocal(-4.8,10,2,null,0,streetLines[1]);
 addLocal(5.1,16,5,null,0,streetLines[0]);
 addLocal(-5.1,-11,8,null,0,streetLines[3]);
-for(const home of venues.filter(venue=>venue.kind==='home')){
+for(const home of venues.filter(venue=>venue.kind==='home'&&Number.isInteger(venue.owner))){
   for(const [index,[dx,dz]] of [[-5,-2],[2,-4],[4,1],[-1,3]].entries()){
     addLocal(home.room.x+dx,home.room.z+dz,home.owner*4+index,home,0,homeLines[index]);
   }
@@ -921,6 +963,25 @@ function tickVenueDoors(dt){
   player.velocity.setZero();
   player.aabbNeedsUpdate=true;
 }
+function residenceAction(){
+  if(active||!indoors?.furnishings)return null;
+  return indoors.furnishings.points.find(point=>Math.abs(player.position.y-(point.y+.48))<.9&&distanceTo(point.x,point.z)<1.2)??null;
+}
+function useResidence(){
+  const action=residenceAction();
+  if(!action)return false;
+  if(action.type==='tv'){
+    const television=indoors.furnishings.television;
+    television.visible=!television.visible;
+    sayCombat(television.visible?'Television on':'Television off');
+    return true;
+  }
+  if(action.type==='shower')profile().hygiene=100;
+  else profile().energy=100;
+  saveCampaign();
+  sayCombat(action.type==='shower'?'Shower complete':action.type==='cook'?'Meal cooked · Energy restored':'Rested · Progress saved');
+  return true;
+}
 function useVenue(){
   if(paused||bout)return;
   if(useScenicFlight()||useFerry()||useMetro()||useCityBus())return;
@@ -930,10 +991,18 @@ function useVenue(){
   const homeAction=homePrompt();
   if(homeAction){performHomeAction(homeAction);return;}
   if(jobAction()){performJobAction();return;}
-  if(atWillowBed()){
-    profile().energy=100;
-    saveCampaign();
-    sayCombat('Rested at Willowbend · Progress saved');
+  if(useResidence())return;
+  const willowAction=willowHomeAction();
+  if(willowAction){
+    if(willowAction.type==='tv'){
+      willowScreen.visible=!willowScreen.visible;
+      sayCombat(willowScreen.visible?'Willowbend TV on':'Willowbend TV off');
+    }else{
+      if(willowAction.type==='shower')profile().hygiene=100;
+      else profile().energy=100;
+      saveCampaign();
+      sayCombat(willowAction.type==='shower'?'Shower complete':'Energy restored at Willowbend');
+    }
     return;
   }
   if(collectCastleTreasure()||petStreetDog()||collectPostcard()||useDive()||useGolf()||useLeisure())return;
@@ -1837,7 +1906,7 @@ const safari=createForest(scene,solid,body,C,sign,obstacles);
 const willowBounds={left:495,right:746,north:-33,south:122};
 const inWillow=(x,z)=>x>=willowBounds.left&&x<=willowBounds.right&&z>=willowBounds.north&&z<=willowBounds.south;
 const willowGate={name:'Willowbend Forest Road',x:563,z:-34};
-const willowHome={name:'Willowbend Split-Wing House',x:617.3,z:14.8};
+const willowHome={name:'House 30 · Willowbend Split-Wing House',x:617.3,z:14.8};
 const willowSquare={name:'Willowbend Crescent',x:683,z:58};
 solid(620.5,-.32,44.5,251,.64,155,0x6a8063);
 for(const x of [496,745])solid(x,.55,44.5,.65,1.1,155,0x53685d);
@@ -1874,19 +1943,9 @@ function willowPaved(x,z){
   return willowRoutes.some(route=>route.some(mark=>Math.hypot(mark.x-x,mark.z-z)<6.35));
 }
 sign('WILLOWBEND',559,3.1,-39,0,8);
-const willowLots=[
-  {x:543,z:29,w:11,d:15,h:5,c:0xb3957b,wing:1},
-  {x:579,z:22,w:15,d:11,h:8,c:0x789498,wing:-1},
-  {x:655,z:24,w:12,d:16,h:6,c:0xbab299,wing:1},
-  {x:685,z:43,w:13,d:8,h:5,c:0x9a7f78,wing:-1},
-  {x:685,z:75,w:10,d:12,h:9,c:0x7f8eab,wing:1},
-  {x:650,z:77,w:14,d:10,h:5,c:0xa49877,wing:-1},
-  {x:602,z:77,w:13,d:13,h:7,c:0x8b9e91,wing:-1},
-  {x:555,z:56,w:17,d:10,h:5,c:0xba9a82,wing:1},
-  {x:701,z:-16,w:10,d:8,h:6,c:0x849da1,wing:-1}
-];
+
 for(const lot of willowLots){
-  const {x,z,w,d,h,c,wing}=lot;
+  const {x,z,w,d,h,c,wing,venue}=lot;
   solid(x,h/2,z,w,h,d,c);
   solid(x+wing*(w*.46),h*.23,z+d*.38,w*.61,h*.46,d*.61,c);
   box(scene,x,h+.22,z,w+.6,.44,d+.52,0x4a5e63);
@@ -1896,6 +1955,7 @@ for(const lot of willowLots){
   }
   box(scene,x-w*.25,1.26,z+d/2+.08,1.49,2.52,.14,0x45565c);
   solid(x-w*.42,.28,z+d*.87,1,.56,1,0x8b795f);
+  sign(venue.name,venue.doorX,3.25,z+d/2+.18,0,9);
   const crown=new T.Mesh(new T.IcosahedronGeometry(1.03,1),material(0x537a52));
   crown.position.set(x-w*.42,1.08,z+d*.87);
   scene.add(crown);
@@ -1917,6 +1977,19 @@ box(scene,613.5,.89,31.08,3.85,.42,.25,0x566b70);
 solid(619,.32,27,3.12,.64,1.31,0x87715b);
 solid(625.6,.47,30.8,3.1,.94,1.6,0x6c8277);
 box(scene,625.6,1.02,30.8,3.25,.14,1.72,0xbdbaa4);
+box(scene,626.12,1.109,30.8,.91,.047,.67,0x5d7b84);
+box(scene,626.42,1.28,31.11,.083,.32,.10,0xc5d3cf);
+box(scene,624.86,1.12,30.7,.65,.054,.51,0x263841);
+solid(626.7,.91,32.93,1.4,1.82,.84,0xbec8bc);
+box(scene,626.49,1.23,32.49,.08,.44,.055,0x5c7074);
+box(scene,613.8,1.35,27.9,2.65,1.34,.11,0x24333e);
+const willowScreen=box(scene,613.8,1.35,27.835,2.50,1.19,.02,0x7598ac,0x374e78);
+willowScreen.visible=false;
+box(scene,623.2,.060,22.02,1.82,.12,1.77,0x90a4a7);
+solid(623.98,1.08,21.45,.08,2.16,1.22,0x79939a);
+box(scene,623.76,1.88,21.82,.29,.10,.22,0xb9c7c5);
+box(scene,624.3,.79,19.68,1.05,.18,.55,0xc5d1c9);
+box(scene,624.3,1.36,19.39,.80,.70,.06,0x8eaeb2);
 solid(632.8,.37,23.5,3.55,.74,2.61,0x666f84);
 box(scene,632.8,.82,24.25,2.55,.18,.73,0xd8d8cb);
 box(scene,620.8,.07,11.0,5.2,.10,9.6,0x968c76);
@@ -1953,6 +2026,16 @@ sign('CRESCENT GARDEN',willowPark.x,1.9,willowPark.z-5,0,5.3);
 addLocal(669,61,21,null,2.7,'I take the long way round the crescent when I walk home.');
 addLocal(680,55,18,null,1.65,'The lane beside the garden bends back toward the forest road.');
 addLocal(620.5,12.1,24,null,0,'The split-wing house has a small lounge and a bedroom in the side wing.');
+function willowHomeAction(){
+  if(active||indoors||player.position.x<610||player.position.x>636.2||player.position.z<16||player.position.z>34)return null;
+  if(atWillowBed())return {type:'rest',label:'Rest at Willowbend'};
+  const choices=[
+    {type:'cook',label:'Cook at Willowbend',x:625.1,z:29.38},
+    {type:'shower',label:'Use Willowbend shower',x:622.6,z:22.67},
+    {type:'tv',label:'Switch Willowbend TV',x:613.8,z:28.98}
+  ];
+  return choices.find(choice=>distanceTo(choice.x,choice.z)<1.14)??null;
+}
 function atWillowBed(){
   return !active&&!indoors&&player.position.x>628.2&&distanceTo(631.3,22.52)<2.3;
 }
@@ -3044,7 +3127,7 @@ const locations=[
   foundryService,
   hillPin,
   towerLocation,
-  housePin,
+  {...housePin,name:'House 29 · HPX Hilltop Home & Garage'},
   castleTrail,
   castlePin,
   willowGate,
@@ -4087,7 +4170,7 @@ try{
   }
 }catch{}
 function updateHomeDecor(){
-  for(const venue of venues.filter(venue=>venue.kind==='home')){
+  for(const venue of venues.filter(venue=>venue.kind==='home'&&venue.houseNumber<=3)){
     if(!venue.renovationPiece){
       venue.renovationPiece=box(scene,venue.room.x-2.8,2.339,venue.room.z+4.3,2.4,.045,3.4,0x488a83);
     }
@@ -5035,7 +5118,8 @@ function frame(time){
     const postcard=nearbyPostcard();
     const dog=nearbyStreetDog();
     const treasure=castleTreasure();
-    const outdoorActivity=atWillowBed()?'Rest at Willowbend · F':treasure?'Open '+treasure.name+' chest · F':dog?'Pet '+dog.name+' · F':postcard?'Collect postcard · F':divePrompt()||golfPrompt()||leisurePrompt();
+    const furnishing=residenceAction()||willowHomeAction();
+    const outdoorActivity=furnishing?furnishing.label+' · F':treasure?'Open '+treasure.name+' chest · F':dog?'Pet '+dog.name+' · F':postcard?'Collect postcard · F':divePrompt()||golfPrompt()||leisurePrompt();
     $('venue').hidden=paused||!(outdoorActivity||bus||bout||foundry||atGate||race||jobPrompt||activity||sighting||lift||callLift||homeAction);
     $('venue').textContent=(jobPrompt?'':outdoorActivity)||bus|| (bout?'Hold guard · F':foundry|| (homeAction==='park'?'Save parked vehicle · F':homeAction==='shutter'?(home.garageOpen()?'Close garage · F':'Open garage · F'):homeAction==='rest'?'Rest and save · F':homeAction==='ladder'?(home.ladderPrompt(position())==='up'?'Climb to roof · F':'Climb down · F'):homeAction==='meal'?'Eat at home · F':homeAction==='shower'?'Use shower · F':homeAction==='tv'?'Switch TV · F':jobPrompt?stages[job.phase].action+' · F':lift?('Take lift to '+['lobby','floor 1','roof'][(tower.level()+1)%3]+' · F'):callLift?'Call lift · F':sighting?'Observe '+sighting.spec.name+' · F':activity?(indoors.kind==='boxing'?'Pair for boxing · F':indoors.kind==='showroom'?'Browse vehicles · F':'Shop or activities · F'):race?'Return to city · F':atGate?'Enter circuit · F':''));
     coop.publish({x:p.x,z:p.z,heading:active?.heading??facing,look:Number($('character').value),driving:Boolean(active)});
