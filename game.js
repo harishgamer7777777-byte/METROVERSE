@@ -1971,6 +1971,31 @@ let job=null, jobResult='', jobNotice=0, pattern=[], matched=0;
 const symbols=['Circle','Square','Triangle','Star'];
 const relayGym=venues.find(venue=>venue.kind==='gym');
 const relayHome=venues.find(venue=>venue.owner===0);
+const courierFruit=venues.find(venue=>venue.kind==='fruit');
+const courierCafe=venues.find(venue=>venue.kind==='cafe');
+const jobRoom=venue=>({x:venue.room.x,z:venue.room.z+.25,room:venue});
+const dispatchJobs={
+  produce:{name:'Market Produce Run',pay:55,stops:[
+    {target:jobRoom(courierFruit),detail:'Enter Cedar Fruit Shop and collect the produce crate.',action:'Collect produce crate',next:'produceDrop',time:140},
+    {id:'produceDrop',target:jobRoom(courierCafe),detail:'Deliver the crate to Common Ground Café.',action:'Hand over produce'}
+  ]},
+  cab:{name:'Cross-City Taxi',pay:65,stops:[
+    {target:{x:-73,z:42.8},detail:'Bring a car to Cedar Bus Stop and pull over.',action:'Pick up passenger',ride:'car',next:'cabDrop',time:100},
+    {id:'cabDrop',target:{x:87,z:-42.8},detail:'Drop your passenger at East Avenue Bus Stop. Smooth driving earns a bonus.',action:'Drop off passenger',ride:'car'}
+  ]},
+  ridge:{name:'Fernwild Trail Inspection',pay:60,stops:[
+    {target:{x:548,z:-80},detail:'Travel to the Long Meadow trail sign.',action:'Inspect trail entrance',next:'ridgeDrop'},
+    {id:'ridgeDrop',target:{x:700,z:-79,y:5.65},detail:'Climb East Ridge Lookout to report trail conditions.',action:'Log ridge inspection'}
+  ]},
+  bluewater:{name:'Bluewater Supply Run',pay:75,stops:[
+    {target:{x:-271,z:86},detail:'Hold a boat near the marina and take on supplies.',action:'Load watercraft supplies',ride:'boat',next:'bluewaterDrop',time:130},
+    {id:'bluewaterDrop',target:{x:-810,z:77},detail:'Stop your boat at the Bluewater Reserve waypoint.',action:'Release supply marker',ride:'boat'}
+  ]},
+  runway:{name:'Westfield Runway Check',pay:85,stops:[
+    {target:{x:-78,z:-177},detail:'Spawn and board an aircraft at Westfield, then stop on the apron.',action:'Start runway check',ride:'aircraft',next:'runwayDrop',time:150},
+    {id:'runwayDrop',target:{x:-78,z:-1050},detail:'Fly north along Westfield’s runway, land near the far marker, and stop.',action:'Log runway landing',ride:'aircraft'}
+  ]}
+};
 const stages={
   towerPickup:{target:towerStops.lobby,detail:'Enter Harborline Tower and collect a parcel at reception.',action:'Collect office parcel'},
   towerDelivery:{target:towerStops.office,detail:'Take the lift to floor 1 and deliver the parcel at the office desk.',action:'Deliver office parcel'},
@@ -1993,6 +2018,15 @@ const stages={
   handoff:{target:reception,detail:'Speak to the receptionist to hand over the patient.',action:'Hand over patient'}
 };
 const jobNames={vault:'The Meridian Job',medical:'Emergency Run',duo:'Night Relay',harbor:'Sable Channel Run',safari:'Fernwild Safari Survey',tower:'Downtown Office Delivery'};
+for(const [kind,dispatch] of Object.entries(dispatchJobs)){
+  jobNames[kind]=dispatch.name;
+  dispatch.stops.forEach(stage=>{stages[stage.id??kind]=stage;});
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=dispatch.name+' · '+dispatch.pay+' credits';
+  button.onclick=()=>startJob(kind);
+  jobMenu.querySelector('#cancel-job').before(button);
+}
 function jobTarget(){
   if(job?.phase==='safariObserve'){
     const next=safariSpecies.find(spec=>!job.sightings.has(spec.name));
@@ -2005,7 +2039,7 @@ function jobTarget(){
 }
 function startJob(kind){
   if(race)return;
-  job={kind,phase:kind==='vault'?'bank':kind==='duo'?'duoSignal':kind==='harbor'?'buoyOut':kind==='safari'?'safariObserve':kind==='tower'?'towerPickup':'patient',time:0,sightings:new Set()};
+  job={kind,phase:dispatchJobs[kind]?kind:kind==='vault'?'bank':kind==='duo'?'duoSignal':kind==='harbor'?'buoyOut':kind==='safari'?'safariObserve':kind==='tower'?'towerPickup':'patient',time:0,sightings:new Set()};
   if(kind==='duo'&&lead===2){lead=0;syncTeamLook();}
   jobResult='';
   onJobVenue(indoors);
@@ -2018,7 +2052,7 @@ function onJobVenue(venue){
 }
 function endJob(message,completed=false){
   if(completed&&job){
-    campaign.credits+=job.kind==='duo'?60:40;
+    campaign.credits+=dispatchJobs[job.kind]?.pay!==undefined?dispatchJobs[job.kind].pay+(job.bonus??0):job.kind==='duo'?60:40;
     if(job.kind==='duo')addBond(12);
     saveCampaign();
     try{
@@ -2046,10 +2080,26 @@ $('start-tower').onclick=()=>startJob('tower');
 $('cancel-job').onclick=()=>{endJob('City job ended.');jobMenu.close();};
 function jobAction(){
   const stage=stages[job?.phase];
-  return !active&&stage?.action&&(stage.lead===undefined||stage.lead===lead)&&(!stage.together||partnerNearby())&&(stage.target.room||null)===indoors&&
-    distanceTo(stage.target.x,stage.target.z)<3&&(stage.target.y===undefined||Math.abs(player.position.y-stage.target.y)<1);
+  const ride=stage?.ride;
+  const correctRide=!ride?!active:ride==='car'?isRoadCar(active):Boolean(active?.[ride]);
+  return correctRide&&(!ride||Math.abs(active.speed)<1.8&&!active.airborne)&&stage?.action&&(stage.lead===undefined||stage.lead===lead)&&(!stage.together||partnerNearby())&&(stage.target.room||null)===indoors&&
+    distanceTo(stage.target.x,stage.target.z)<(ride?9:3)&&(stage.target.y===undefined||Math.abs(player.position.y-stage.target.y)<1);
 }
 function performJobAction(){
+  const dispatch=dispatchJobs[job.kind];
+  if(dispatch){
+    const stage=stages[job.phase];
+    if(stage.next){
+      job.phase=stage.next;
+      job.time=stage.time??0;
+      if(job.kind==='cab'){job.cab=active;job.initialCondition=active.condition;}
+      sayCombat(stage.action+' complete');
+    }else{
+      job.bonus=job.kind==='cab'&&job.cab===active&&active.condition>=job.initialCondition?15:0;
+      endJob(dispatch.name+' complete · +'+(dispatch.pay+job.bonus)+' credits',true);
+    }
+    return;
+  }
   if(job.phase==='towerPickup')job.phase='towerDelivery';
   else if(job.phase==='towerDelivery')endJob('Downtown Office Delivery complete · +40 credits.',true);
   else if(job.phase==='safariReport'){
@@ -2098,6 +2148,7 @@ for(const symbol of symbols){
 function updateJob(dt){
   if(jobNotice>0)jobNotice=Math.max(0,jobNotice-dt);
   if(!job)return;
+  if(job.kind==='cab'&&job.cab&&active!==job.cab){endJob('Taxi shift ended when you left the cab.');return;}
   if(job.kind==='harbor'&&active?.boat&&distanceTo(stages[job.phase].target.x,stages[job.phase].target.z)<5){
     if(job.phase==='buoyOut')job.phase='buoyTurn';
     else if(job.phase==='buoyTurn')job.phase='buoyHome';
