@@ -1,4 +1,6 @@
 import { profileStorage } from './player-profiles.js';
+import { mountImportedModel, buildImportedDistricts, updateImportedResidents } from './imported-models.js';
+import { importedHandling, importedFlightLift } from './imported-physics.js';
 import { furnishResidence } from './residences.js';
 import * as T from 'three';
 import { exportSave, reviewSave, importSave } from './saves.js';
@@ -22,6 +24,13 @@ const world = new C.World({ gravity: new C.Vec3(0,-20,0) });
 world.broadphase = new C.SAPBroadphase(world);
 world.defaultContactMaterial.friction = 0;
 const scene = new T.Scene();
+const updateImportedDistricts = buildImportedDistricts(scene, (center, size) => {
+  body(center.x,center.y,center.z,new C.Box(new C.Vec3(size.x/2,size.y/2,size.z/2)));
+  const proxy=new T.Object3D();
+  proxy.position.copy(center);
+  proxy.scale.copy(size);
+  obstacles.push(proxy);
+});
 const camera = new T.PerspectiveCamera(61,innerWidth/innerHeight,0.15,430);
 const sky = new T.Color();
 scene.fog = new T.Fog(sky,75,255);
@@ -1351,8 +1360,47 @@ const models=[
   {name:'Marina Shuttle',desc:'Utility passenger van',variant:'van',color:0x5a869f,top:24,accel:11},
   {name:'Nightline Sprint',desc:'High-geared road cruiser',variant:'cruiser',color:0x34494c,top:34,accel:18,bike:true},
   {name:'Fernwild Scrambler',desc:'Off-road motorcycle tuned for loose terrain',variant:'rally',color:0xbd955c,top:27,accel:22,bike:true},
-  {name:'Trail Dirt Bike',desc:'Stunt motorcycle',variant:'dirt',color:0xffa73f,top:28,accel:17,bike:true}
+  {name:'Trail Dirt Bike',desc:'Stunt motorcycle',variant:'dirt',color:0xffa73f,top:28,accel:17,bike:true},
+  {name:'Ferrari Daytona SP3',desc:'Mid-engine supercar',variant:'strada',color:0xd23146,top:43,accel:22,asset:'ferrari'},
+  {name:'Koenigsegg Gemera',desc:'Four-seat performance coupe',variant:'coupe',color:0x7f8f9c,top:45,accel:24,asset:'gemera'},
+  {name:'Lamborghini Diablo GT',desc:'Classic racing-inspired supercar',variant:'razor',color:0xe8be42,top:40,accel:20,asset:'diablo'},
+  {name:'Scania Touring 2026',desc:'Full-size passenger coach',variant:'van',color:0x62aae1,top:19,accel:8,asset:'scania'},
+  {name:'C-17B Globemaster III',desc:'Heavy transport aircraft',variant:'twin',aircraft:'plane',color:0xb1b4b8,top:36,accel:12,asset:'globemaster'},
+  {name:'F-15 Eagle',desc:'Runway fighter aircraft',variant:'f45',aircraft:'jet',color:0x939da7,top:48,accel:18,asset:'eagle'}
 ];
+
+function mountGarageModel(vehicle, model) {
+  if (!model?.asset) return;
+  const aircraft = Boolean(model.aircraft);
+  const tuning = importedHandling[model.asset];
+  vehicle.importedHandling = tuning;
+  if (!aircraft) {
+    const collider = vehicle.physics;
+    for (const shape of [...collider.shapes]) collider.removeShape(shape);
+    collider.addShape(new C.Box(new C.Vec3(tuning.width / 2, tuning.height / 2, tuning.length / 2)));
+    collider.mass = tuning.mass;
+    collider.updateMassProperties();
+    collider.aabbNeedsUpdate = true;
+    vehicle.rest = tuning.height / 2;
+    vehicle.steeringRate = tuning.steering;
+  }
+  const lights = vehicle.roadLights;
+  const keep = lights ? [...lights.brake,...lights.signal.flat()] : [];
+  mountImportedModel(vehicle.mesh, model.asset, aircraft ? 9 : tuning.length, aircraft ? 10 : tuning.width, 0, {
+    vehicle: aircraft ? 'aircraft' : 'road',
+    keep,
+    onMount(pivot, fallback) {
+      const robot = vehicle.robot;
+      if (!robot) return;
+      robot.originalParts.push(pivot);
+      if (robot.enabled) {
+        pivot.visible = false;
+        robot.visibleParts = robot.visibleParts.filter(part => !fallback.includes(part));
+        robot.visibleParts.push(pivot);
+      }
+    }
+  });
+}
 const cars=[
   makeCar(2.8,8,0xe54765,0),
   makeCar(-2.8,-34,0xffbc59,Math.PI),
@@ -1634,12 +1682,16 @@ function fly(dt,throttle,turn,descend){
   const craft=active,p=craft.physics.position;
   const heli=craft.aircraft==='heli';
   const runway=Math.abs(p.x+78)<8&&p.z<-161&&p.z>airportNorth+3;
+  const apronGround=Math.abs(p.x-apron.x)<19&&Math.abs(p.z-apron.z)<20;
   craft.speed=T.MathUtils.clamp(craft.speed+dt*(throttle*craft.accel-(descend?12:1)),0,craft.top);
-  craft.heading-=turn*dt*(heli?1.7:1.12);
-  orbit-=turn*dt*(heli?1.7:1.12);
-  const lift=heli?(throttle>0?7:descend||throttle<0?-6:0):descend?-8:craft.speed>craft.top*.47&&throttle>0?(craft.aircraft==='jet'?14:8):-2.8;
+  const turnRate=craft.importedHandling?.turn??(heli?1.7:1.12);
+  craft.heading-=turn*dt*turnRate;
+  orbit-=turn*dt*turnRate;
+  const lift=craft.importedHandling
+    ? importedFlightLift(craft.importedHandling,craft.speed/craft.top,throttle,descend)
+    : heli?(throttle>0?7:descend||throttle<0?-6:0):descend?-8:craft.speed>craft.top*.47&&throttle>0?(craft.aircraft==='jet'?14:8):-2.8;
   const nextY=T.MathUtils.clamp(p.y+lift*dt,.63,115);
-  p.y=runway?nextY:Math.max(8,nextY);
+  p.y=runway||apronGround?nextY:Math.max(p.y<8?.63:8,nextY);
   const travel=craft.speed*dt;
   p.x=T.MathUtils.clamp(p.x+Math.sin(craft.heading)*travel,-90,p.z<-390?900:90);
   p.z=T.MathUtils.clamp(p.z+Math.cos(craft.heading)*travel,airportNorth+3,p.x>90?-391:-156);
@@ -2806,7 +2858,7 @@ function move(dt){
     car.physics.aabbNeedsUpdate=true;
     const moisture=Math.max(pavementWetness,.88*localizedWetness(car.physics.position.x,car.physics.position.z));
     const wetGrip=1-moisture*(car.newTyres?.15:.37);
-    const grip=handling.grip*wetGrip*(offRoad&&surface!=='asphalt'?1.16:1);
+    const grip=handling.grip*wetGrip*(car.importedHandling?.grip??1)*(offRoad&&surface!=='asphalt'?1.16:1);
     const traction=1-Math.exp(-dt*(car.airborne?1.15:boost?grip*.52:grip));
     car.physics.velocity.x=T.MathUtils.lerp(car.physics.velocity.x,Math.sin(car.heading)*car.speed,traction);
     car.physics.velocity.z=T.MathUtils.lerp(car.physics.velocity.z,Math.cos(car.heading)*car.speed,traction);
@@ -3152,6 +3204,8 @@ function collectPostcard(){
   return true;
 }
 const locations=[
+  {id:'nyc-annex',name:'New York Waterfront',x:635,z:-575,desc:'Imported waterfront skyline'},
+  {id:'westfield-annex',name:'Westfield Airport Annex',x:280,z:-565,desc:'Imported airport scenery'},
   ...postcards,
   ...venues.filter(venue=>venue.owner===0),
   ...venues.filter(venue=>venue.owner!==0),
@@ -4018,8 +4072,9 @@ try{
   }
   if(saved&&home.parked(saved)&&[saved.x,saved.z,saved.heading,saved.color].every(Number.isFinite)){
     homeStoredCar=makeCar(saved.x,saved.z,saved.color,saved.heading,false,saved.variant);
-    homeStoredCar.physics.position.y=hillHomeOffset.y+homeStoredCar.rest;
     homeStoredCar.name=saved.name;
+    mountGarageModel(homeStoredCar,models.find(model=>model.name===saved.name));
+    homeStoredCar.physics.position.y=hillHomeOffset.y+homeStoredCar.rest;
     if(Number.isFinite(saved.fuel))homeStoredCar.fuel=T.MathUtils.clamp(saved.fuel,0,100);
     homeStoredCar.condition=T.MathUtils.clamp(saved.condition||100,15,100);
     homeStoredCar.top=T.MathUtils.clamp(saved.top||27,15,45);
@@ -4155,6 +4210,7 @@ function spawnVehicle(model){
   if(paint&&partnerNearby())addBond(1);
   if(!model.aircraft)vehicle.physics.position.y=Math.max(home.groundAt(point.x,point.z),castleGround(point.x,point.z))+vehicle.rest+.18;
   vehicle.name=model.name;
+  mountGarageModel(vehicle,model);
   vehicle.modelSpec={color,variant:model.variant};
   vehicle.top=model.top;
   vehicle.accel=kit==='acceleration'?Math.min(25,model.accel+2.4):model.accel;
@@ -4962,6 +5018,8 @@ const tripMeters=new WeakMap();
 function frame(time){
   const dt=Math.min(.05,(time-last)/1000);
   last=time;
+  updateImportedDistricts(position());
+  updateImportedResidents(locals,position());
   if(dispatchTimer>0){
     dispatchTimer=Math.max(0,dispatchTimer-dt);
     if(!dispatchTimer)dispatchBanner.hidden=true;
