@@ -112,7 +112,16 @@ function rigResident(pivot) {
   const sources=[];
   pivot.traverse(mesh=>{
     if(!mesh.isMesh)return;
-    const geometry=mesh.geometry.clone().applyMatrix4(inverse.clone().multiply(mesh.matrixWorld));
+    const geometry=mesh.geometry.clone();
+    for(const name of ['position','normal','tangent']){
+      const attribute=geometry.getAttribute(name);
+      if(!attribute||attribute.array instanceof Float32Array)continue;
+      const values=new Float32Array(attribute.count*attribute.itemSize);
+      for(let i=0;i<attribute.count;i++)for(let axis=0;axis<attribute.itemSize;axis++)
+        values[i*attribute.itemSize+axis]=attribute.getComponent(i,axis);
+      geometry.setAttribute(name,new T.Float32BufferAttribute(values,attribute.itemSize));
+    }
+    geometry.applyMatrix4(inverse.clone().multiply(mesh.matrixWorld));
     geometry.computeBoundingBox();
     bounds.union(geometry.boundingBox);
     sources.push({geometry,material:mesh.material});

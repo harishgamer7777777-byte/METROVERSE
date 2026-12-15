@@ -1,12 +1,15 @@
 import * as T from 'three';
-export const proving={left:-96,right:96,north:-388,south:-149};
+export const proving={left:-338,right:96,north:-388,south:-149};
+export const driftPad={name:'Foundry Drift Arena',x:-287,z:-184,radius:30};
+export const rampPark={name:'Foundry 36-Ramp Park',x:-217,z:-214};
 export const provingLocations=[
   {name:'North Proving Grounds',x:0,z:-153},
   {name:'Velocity Straight',x:0,z:-338},
   {name:'Skid Circle',x:48,z:-266},
   {name:'Launch Alley',x:-47,z:-250},
   {name:'Foundry Container Skyway',x:-73,z:-257},
-  {name:'Foundry Mega Ramp',x:72,z:-366}
+  {name:'Foundry Mega Ramp',x:72,z:-366},
+  rampPark,driftPad
 ];
 export function inProving(x,z){
   return x>proving.left&&x<proving.right&&z>proving.north&&z<proving.south;
@@ -56,7 +59,7 @@ export function buildProving(scene,solid,body,C,box,sign){
   const asphalt=0x39454d,paint=0xe7ddbe,grass=0x577262,rail=0x738499;
   solid(0,-.27,-268.5,192,.54,239,grass);
   solid(0,.7,-388,192,1.4,.8,rail);
-  for(const x of [-96,96])solid(x,.7,-268.5,.8,1.4,239,rail);
+  solid(96,.7,-268.5,.8,1.4,239,rail);
   for(const x of [-52.5,52.5])solid(x,.7,-150,87,1.4,.8,rail);
   box(scene,0,.017,-266,17,.038,234,asphalt);
   box(scene,0,.019,-272,153,.04,13,asphalt);
@@ -93,4 +96,66 @@ export function buildProving(scene,solid,body,C,box,sign){
   sign('SKID CIRCLE',54,3,-232,0,8);
   sign('LAUNCH ALLEY',-47,3,-215,0,8);
   for(const x of [-8.5,8.5])box(scene,x,1.8,-344,.19,3.6,.2,rail);
+}
+
+export function buildRampPark(scene,solid,body,C,box,sign){
+  const asphalt=0x424b53,trim=0xf0a445;
+  solid(-217,-.27,-268.5,242,.54,239,0x586d60);
+  solid(-338,.65,-268.5,.7,1.3,239,0x738499);
+  solid(-217,.65,-388,242,1.3,.7,0x738499);
+  solid(-217,.65,-149.6,242,1.3,.7,0x738499);
+  box(scene,-217,.025,-301,236,.05,170,asphalt);
+  box(scene,-217,.029,-205,236,.05,13,asphalt);
+  box(scene,-180,.027,-183,14,.05,46,asphalt);
+  const styles=[
+    {name:'Speed table',rise:1.1,run:9,width:8,color:0x69858a},
+    {name:'Kicker',rise:3.5,run:9,width:7,color:0xbc7457},
+    {name:'Long launch',rise:4.8,run:19,width:10,color:0x668a79},
+    {name:'Double-stage',rise:3.6,run:15,width:9,color:0x8b789c},
+    {name:'Side-bank',rise:2.0,run:13,width:10,color:0xa08a58},
+    {name:'Tabletop',rise:2.7,run:11,width:10,color:0x6b819d}
+  ];
+  const slope=(x,z,a,b,run,width,color,reverse=false)=>{
+    const angle=Math.atan2(b-a,run)*(reverse?-1:1);
+    const length=Math.hypot(run,b-a),y=(a+b)/2-.16;
+    box(scene,x,y,z,width,.32,length,color).rotation.x=angle;
+    const collider=body(x,y,z,new C.Box(new C.Vec3(width/2,.16,length/2)));
+    collider.quaternion.setFromEuler(angle,0,0);
+    collider.aabbNeedsUpdate=true;
+    for(const side of [-1,1])
+      box(scene,x+side*(width*.5-.2),y+.18,z,.20,.04,length,trim).rotation.x=angle;
+  };
+  for(let column=0;column<6;column++){
+    const style=styles[column],x=-316+column*39;
+    sign(style.name,x,3.6,-217,Math.PI,8.5);
+    for(let row=0;row<6;row++){
+      const z=-231-row*26.6;
+      const reverse=row%2===1;
+      const rise=style.rise*(.74+row*.092),run=style.run*(.88+row*.046);
+      const width=style.width+(row%3)*.7;
+      const direction=reverse?1:-1;
+      if(column===3){
+        slope(x,z-direction*run*.25,0,rise*.34,run/2,width,style.color,reverse);
+        slope(x,z+direction*run*.25,rise*.34,rise,run/2,width,style.color,reverse);
+      }else{
+        slope(x,z,0,rise,run,width,style.color,reverse);
+        const exit=z+direction*run/2;
+        if(column===5)solid(x,rise/2,exit+direction*2,width,rise,4,style.color);
+        if(column===4)solid(x+width*.45,rise*.32,exit+direction*1.4,2.3,rise*.64,3.5,style.color);
+      }
+      sign(String(column*6+row+1).padStart(2,'0'),x-8,1.4,z,0,2.4);
+    }
+  }
+  const surface=new T.Mesh(new T.CircleGeometry(driftPad.radius,56),new T.MeshStandardMaterial({color:asphalt}));
+  surface.rotation.x=-Math.PI/2;
+  surface.position.set(driftPad.x,.06,driftPad.z);
+  scene.add(surface);
+  for(const radius of [10,19,28]){
+    const ring=new T.Mesh(new T.RingGeometry(radius-.12,radius+.12,56),
+      new T.MeshBasicMaterial({color:trim,side:T.DoubleSide}));
+    ring.rotation.x=-Math.PI/2;
+    ring.position.set(driftPad.x,.067,driftPad.z);
+    scene.add(ring);
+  }
+  sign('DRIFT ARENA · HANDBRAKE',driftPad.x,3.2,-157,Math.PI,13);
 }

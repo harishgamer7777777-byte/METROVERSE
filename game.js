@@ -4,7 +4,7 @@ import { importedHandling, importedFlightLift } from './imported-physics.js';
 import { furnishResidence } from './residences.js';
 import * as T from 'three';
 import { exportSave, reviewSave, importSave } from './saves.js';
-import { proving, provingLocations, inProving, buildProving, buildContainerSkyway } from './proving-ground.js';
+import { proving, provingLocations, inProving, buildProving, buildContainerSkyway, buildRampPark, driftPad } from './proving-ground.js';
 import { phaseAt, signalAhead, buildSignals } from './traffic-signals.js';
 import { buildHome, housePin, bay, hillHomeOffset } from './home.js';
 import { buildTower, towerLocation, towerStops } from './tower.js';
@@ -2207,6 +2207,8 @@ const ramps=[
   {name:'Foundry Container Jump',x:-48,z:-337,angle:-.34,width:9,length:29}
 ];
 const skywayPlatforms=buildContainerSkyway(scene,solid,body,C,box,sign);
+buildRampPark(scene,solid,body,C,box,sign);
+let driftScore=0,driftBest=0,driftCooldown=0;
 let skywayStage=0,skywayVehicle=null;
 function tickContainerSkyway(){
   const vehicle=active;
@@ -2886,6 +2888,7 @@ function roadSurface(x,z){
   if(inForest(x,z))return home.groundAt(x,z)>.08?'concrete':Math.abs(z+80)<6.25?'gravel':'grass';
   if(isCoastal(x,z))return Math.abs(z-80)<5?'asphalt':'sand';
   if(inProving(x,z)){
+    if(x<-96)return 'asphalt';
     const paved=(Math.abs(x)<8.5||Math.abs(z+272)<6.5||Math.abs(x+47)<7.5&&Math.abs(z+254)<48||
       Math.abs(x+73)<6.5&&z<-200||Math.abs(x-72)<8&&z<-260||
       Math.hypot(x-48,z+266)<31||motorRoads.some(([rx,rz,w,d])=>Math.abs(x-rx)<w/2&&Math.abs(z-rz)<d/2));
@@ -2939,6 +2942,17 @@ function move(dt){
     const fx=Math.sin(car.heading),fz=Math.cos(car.heading);
     const longitudinal=velocity.x*fx+velocity.z*fz;
     const lateral=velocity.x*fz-velocity.z*fx;
+    const inDriftArena=Math.hypot(car.physics.position.x-driftPad.x,car.physics.position.z-driftPad.z)<driftPad.radius;
+    if(inDriftArena&&!car.airborne&&Math.abs(longitudinal)>5&&Math.abs(lateral)>1.2&&(boost||driftScore>0)){
+      const prior=Math.floor(driftScore/50);
+      driftScore+=Math.abs(lateral)*dt*12;
+      driftCooldown=.75;
+      if(Math.floor(driftScore/50)>prior)sayCombat('Drift combo · '+Math.floor(driftScore)+' points');
+    }else if(driftScore>0&&(driftCooldown-=dt)<=0){
+      driftBest=Math.max(driftBest,Math.floor(driftScore));
+      sayCombat('Drift '+Math.floor(driftScore)+' · Session best '+driftBest);
+      driftScore=0;
+    }
     const driveResponse=1-Math.exp(-dt*(car.airborne?.24:car.braking?12:8));
     const nextForward=T.MathUtils.lerp(longitudinal,car.speed,driveResponse);
     const nextLateral=lateral*Math.exp(-dt*(car.airborne?.16:boost?grip*.48:grip));
@@ -3001,7 +3015,7 @@ function drawMap(){
   minimap.fillRect(0,0,170,170);
   minimap.fillStyle='#4b675c';
   minimap.fillRect(mx(-96),mz(airportNorth),1000*scale,773*scale);
-  minimap.fillRect(mx(proving.left),mz(proving.north),192*scale,239*scale);
+  minimap.fillRect(mx(proving.left),mz(proving.north),(proving.right-proving.left)*scale,(proving.south-proving.north)*scale);
   minimap.fillStyle='#a2a9af';
   for(const [x,z,w,d] of motorRoads)minimap.fillRect(mx(x-w/2),mz(z-d/2),w*scale,d*scale);
   minimap.fillStyle='#a5a99a';
@@ -3408,7 +3422,7 @@ function drawOverview(){
   overview.fillStyle='#a2a9af';
   for(const [x,z,w,d] of worksRoads)
     overview.fillRect(mapX(x-w/2),mapZ(z-d/2),mapX(x+w/2)-mapX(x-w/2),Math.max(1,mapZ(z+d/2)-mapZ(z-d/2)));
-  overview.fillRect(mapX(proving.left),mapZ(proving.north),192*.315,239*.61);
+  overview.fillRect(mapX(proving.left),mapZ(proving.north),mapX(proving.right)-mapX(proving.left),mapZ(proving.south)-mapZ(proving.north));
   overview.fillStyle='#a2a9af';
   for(const [x,z,w,d] of motorRoads)overview.fillRect(mapX(x-w/2),mapZ(z-d/2),w*.315,d*.61);
   overview.fillStyle='#a5a99a';
