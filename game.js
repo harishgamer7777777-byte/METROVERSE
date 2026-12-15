@@ -1388,6 +1388,7 @@ function mountGarageModel(vehicle, model) {
   const keep = lights ? [...lights.brake,...lights.signal.flat()] : [];
   mountImportedModel(vehicle.mesh, model.asset, aircraft ? 9 : tuning.length, aircraft ? 10 : tuning.width, 0, {
     vehicle: aircraft ? 'aircraft' : 'road',
+    rotation: aircraft ? Math.PI : 0,
     keep,
     onMount(pivot, fallback) {
       const robot = vehicle.robot;
@@ -1560,8 +1561,11 @@ function tickRoadPatches(dt){
     patch.surface.visible=patch.life>0;
   }
 }
-const worksRoads=[[172,-515,126,12],[240,-535,12,52],[258,-558,88,12]];
+const worksRoads=[[172,-515,126,12],[240,-535,12,52],[258,-558,88,12],
+  [280,-620,12,124],[463,-646,360,12],[635,-674,12,56]];
 for(const [x,z,w,d] of worksRoads)box(scene,x,.056,z,w,.068,d,0x404a50);
+sign('WESTFIELD AIRPORT ANNEX',275,3,-610,0,10);
+sign('NEW YORK WATERFRONT',628,3,-662,0,10);
 for(let x=131;x<236;x+=8)box(scene,x,.099,-515,3.6,.018,.15,0xe2c697);
 sign('NORTHLINE WORKS',150,3.4,-523,0,13);
 function buildWorksHall(location,depth,width,height,facing){
@@ -1678,23 +1682,29 @@ function makeAircraft(model,color){
   craft.steeringRate=1;
   return craft;
 }
-function fly(dt,throttle,turn,descend){
+function fly(dt,throttle,turn,descend,climb){
   const craft=active,p=craft.physics.position;
   const heli=craft.aircraft==='heli';
-  const runway=Math.abs(p.x+78)<8&&p.z<-161&&p.z>airportNorth+3;
-  const apronGround=Math.abs(p.x-apron.x)<19&&Math.abs(p.z-apron.z)<20;
-  craft.speed=T.MathUtils.clamp(craft.speed+dt*(throttle*craft.accel-(descend?12:1)),0,craft.top);
+  const onGround=p.y<=craft.rest+.08;
+  craft.speed=T.MathUtils.clamp(craft.speed+dt*(throttle*craft.accel-(descend&&onGround?15:1)),0,craft.top);
   const turnRate=craft.importedHandling?.turn??(heli?1.7:1.12);
   craft.heading-=turn*dt*turnRate;
   orbit-=turn*dt*turnRate;
+  const climbInput=!descend&&(climb||throttle>0);
   const lift=craft.importedHandling
-    ? importedFlightLift(craft.importedHandling,craft.speed/craft.top,throttle,descend)
-    : heli?(throttle>0?7:descend||throttle<0?-6:0):descend?-8:craft.speed>craft.top*.47&&throttle>0?(craft.aircraft==='jet'?14:8):-2.8;
-  const nextY=T.MathUtils.clamp(p.y+lift*dt,.63,115);
-  p.y=runway||apronGround?nextY:Math.max(p.y<8?.63:8,nextY);
+    ? importedFlightLift(craft.importedHandling,craft.speed/craft.top,climbInput,descend)
+    : heli?(descend||throttle<0?-6:climbInput?7:0):descend?-8:craft.speed>craft.top*.47&&climbInput?(craft.aircraft==='jet'?14:8):-2.8;
+  p.y=T.MathUtils.clamp(p.y+lift*dt,craft.rest,115);
   const travel=craft.speed*dt;
-  p.x=T.MathUtils.clamp(p.x+Math.sin(craft.heading)*travel,-90,p.z<-390?900:90);
-  p.z=T.MathUtils.clamp(p.z+Math.cos(craft.heading)*travel,airportNorth+3,p.x>90?-391:-156);
+  const nextX=p.x+Math.sin(craft.heading)*travel;
+  const nextZ=p.z+Math.cos(craft.heading)*travel;
+  const eastLimit=nextZ<=-391?900:90;
+  const southLimit=nextX>90?-391:-156;
+  p.x=T.MathUtils.clamp(nextX,-90,eastLimit);
+  p.z=T.MathUtils.clamp(nextZ,airportNorth+3,southLimit);
+  craft.physics.quaternion.setFromEuler(0,craft.heading,0);
+  craft.steer=T.MathUtils.lerp(craft.steer,turn,Math.min(1,dt*6));
+  craft.flightPitch=p.y<=craft.rest+.02?0:T.MathUtils.clamp(-lift*.025,-.26,.23);
   craft.physics.aabbNeedsUpdate=true;
   craft.airborne=p.y>1;
 }
@@ -2579,6 +2589,15 @@ function setPaused(value){
 $('start').onclick=()=>{started=true;setPaused(false)};
 $('pause').onclick=()=>setPaused(true);
 $('jump').onclick=()=>{if(!paused&&!active)jumpQueued=true;};
+let touchFlightClimb=false;
+$('jump').addEventListener('pointerdown',event=>{
+  if(!active?.aircraft||paused)return;
+  event.currentTarget.setPointerCapture(event.pointerId);
+  touchFlightClimb=true;
+});
+for(const event of ['pointerup','pointercancel','lostpointercapture']){
+  $('jump').addEventListener(event,()=>{touchFlightClimb=false;});
+}
 $('action').onclick=()=>{if(race?.finish)startRace();else interact();};
 function cycleView(){
   view=(view+1)%cameraViews.length;
@@ -2833,7 +2852,7 @@ function move(dt){
   const right=T.MathUtils.clamp(Number(nowDown('KeyD','ArrowRight'))-Number(nowDown('KeyA','ArrowLeft'))+thumbInput.x,-1,1);
   const boost=nowDown('ShiftLeft','ShiftRight')||(Boolean(active)&&nowDown('Space'));
   if(active?.aircraft){
-    fly(dt,forward,right,boost);
+    fly(dt,forward,right,nowDown('ShiftLeft','ShiftRight'),nowDown('Space')||touchFlightClimb);
   }else if(active?.boat){
     orbit+=steerBoat(active,forward,right,boost,dt);
     world.broadphase.dirty=true;
@@ -3204,8 +3223,8 @@ function collectPostcard(){
   return true;
 }
 const locations=[
-  {id:'nyc-annex',name:'New York Waterfront',x:635,z:-575,desc:'Imported waterfront skyline'},
-  {id:'westfield-annex',name:'Westfield Airport Annex',x:280,z:-565,desc:'Imported airport scenery'},
+  {id:'nyc-annex',name:'New York Waterfront',x:635,z:-674,desc:'New York model via the waterfront access road'},
+  {id:'westfield-annex',name:'Westfield Airport Annex',x:280,z:-620,desc:'Imported airport via the terminal access road'},
   ...postcards,
   ...venues.filter(venue=>venue.owner===0),
   ...venues.filter(venue=>venue.owner!==0),
@@ -4220,7 +4239,7 @@ function spawnVehicle(model){
     campaign.vehicleKits.push(tuningKey);
     saveCampaign();
   }
-  vehicle.physics.quaternion.setFromEuler(0,orbit,0);
+  vehicle.physics.quaternion.setFromEuler(0,vehicle.heading,0);
   vehicle.physics.aabbNeedsUpdate=true;
   garageVehicle=vehicle;
   cars.push(vehicle);
@@ -5167,7 +5186,8 @@ function frame(time){
     car.mesh.rotation.order='YXZ';
     car.mesh.rotation.y=car.heading;
     car.mesh.rotation.z=car===active?car.steer*Math.abs(car.speed)*(car.bike?.016:.004):0;
-    car.pitch=T.MathUtils.lerp(car.pitch,car===active?T.MathUtils.clamp(-car.physics.velocity.y*.037,-.3,.32):0,1-Math.exp(-dt*8));
+    const targetPitch=car.aircraft?car.flightPitch??0:T.MathUtils.clamp(-car.physics.velocity.y*.037,-.3,.32);
+    car.pitch=T.MathUtils.lerp(car.pitch,car===active?targetPitch:0,1-Math.exp(-dt*8));
     car.mesh.rotation.x=car.pitch+car.bounce*.5;
   }
   utilityButton.hidden=paused||!active?.equipment||Boolean(active?.robot?.enabled);
@@ -5237,8 +5257,10 @@ function frame(time){
     const entrance=venueDoor();
     $('action').hidden=paused||Boolean(transfer)||Boolean(active?.airborne)||(race?!race.finish:!active&&!nearby&&!door&&!towerDoor&&!homeDoor&&!willowDoor&&!entrance&&!bout);
     $('action').textContent=bout?'Leave ring · E':race?'Race again · R':active?.aircraft?'Leave aircraft · E':nearby?.aircraft?'Board aircraft · E':willowDoor?(willowDoorOpen?'Close Willowbend door · E':'Open Willowbend door · E'):homeDoor?(home.doorOpen()?'Close home door · E':'Open home door · E'):towerDoor?(tower.isOpen()?'Close tower door · E':'Open tower door · E'):entrance?(entrance.open?'Walk through doorway':'Open building door · E'):door?(safari.doorOpen()?'Close visitor center door · E':'Open visitor center door · E'):active?.boat?'Leave boat · E':nearby?.boat?'Board '+nearby.name+' · E':active?.bike?'Dismount · E':active?'Open door and exit · E':nearby?.bike?'Mount bike · E':'Open driver door · E';
-    $('boost').textContent=active?'Brake':'Sprint';
-    $('jump').hidden=Boolean(active);
+    $('boost').textContent=active?.aircraft?'Descend / Brake':active?'Brake':'Sprint';
+    $('jump').hidden=Boolean(active&&!active.aircraft);
+    $('jump').textContent=active?.aircraft?'Climb':'Jump';
+    $('jump').setAttribute('aria-label',active?.aircraft?'Climb':'Jump');
     $('condition').hidden=!active||Boolean(race);
     $('condition').textContent=active?'Condition '+active.condition+'%'+(active.airborne?' · Air '+active.airTime.toFixed(1)+' s':airNotice?' · Best air '+bestAir.toFixed(1)+' s':''):'';
     $('clock').textContent=String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0');

@@ -33,7 +33,7 @@ function loadAsset(key) {
 }
 
 export function mountImportedModel(parent, key, length, width, ground, options = {}) {
-  const { axis = 'z', node, vehicle, keep = [], onMount } = options;
+  const { axis = 'z', node, vehicle, keep = [], onMount, rotation = 0 } = options;
   const fallback = parent.children.filter(part => !keep.includes(part));
   return loadAsset(key).then(({ scene }) => {
     if (!parent.parent) return;
@@ -46,13 +46,14 @@ export function mountImportedModel(parent, key, length, width, ground, options =
     }
     const pivot = new T.Group();
     const alignment = new T.Group();
+    alignment.rotation.y = rotation;
     pivot.add(alignment);
     alignment.add(model);
     pivot.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(pivot);
     const size = bounds.getSize(new T.Vector3());
     if (vehicle && (vehicle === 'aircraft' ? size.z > size.x * 1.08 : size.x > size.z)) {
-      alignment.rotation.y = Math.PI / 2;
+      alignment.rotation.y += Math.PI / 2;
       pivot.updateMatrixWorld(true);
       bounds.setFromObject(pivot);
       bounds.getSize(size);
@@ -68,8 +69,10 @@ export function mountImportedModel(parent, key, length, width, ground, options =
     parent.add(pivot);
     for (const part of fallback) part.visible = false;
     onMount?.(pivot, fallback);
+    return true;
   }).catch(error => {
     console.warn('HPX model could not load: ' + key, error);
+    return false;
   });
 }
 
@@ -98,7 +101,7 @@ export function buildImportedDistricts(scene, addCollider) {
     for (const district of districts) {
       const distance = Math.hypot(player.x - district.x, player.z - district.z);
       district.anchor.visible = distance < 500;
-      if (!district.loaded && distance < 370) {
+      if (!district.loaded && distance < 430 && performance.now() >= (district.retryAt ?? 0)) {
         district.loaded = true;
         mountImportedModel(district.anchor, district.key, district.length, district.width, 0, {
           onMount(pivot) {
@@ -116,6 +119,10 @@ export function buildImportedDistricts(scene, addCollider) {
               addCollider(bounds.getCenter(center), size);
             });
           }
+        }).then(loaded => {
+          if (loaded) return;
+          district.loaded = false;
+          district.retryAt = performance.now() + 5000;
         });
       }
     }
