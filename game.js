@@ -1,3 +1,4 @@
+import { profileStorage } from './player-profiles.js';
 import { furnishResidence } from './residences.js';
 import * as T from 'three';
 import { exportSave, reviewSave, importSave } from './saves.js';
@@ -60,7 +61,8 @@ body(0,-0.5,0,new C.Box(new C.Vec3(155,0.5,155)));
 for (const sign of [-1,1]) {
   if(sign>0){
     solid(extent,1,-119,1,2,62,0x547482);
-    solid(extent,1,39,1,2,222,0x547482);
+    solid(extent,1,-22,1,2,100,0x547482);
+    solid(extent,1,102,1,2,96,0x547482);
   }
   else {
     solid(-extent,1,-39,1,2,222,0x547482);
@@ -186,6 +188,25 @@ function sign(text,x,y,z,rotation,width=13) {
   scene.add(signMesh);
   return signMesh;
 }
+function residenceRoof(x,y,z,width,depth,number){
+  const style=number%4;
+  if(style===0||style===1){
+    const pitch=style===0?.34:.24;
+    for(const side of [-1,1]){
+      const surface=box(scene,x+side*width/4,y+Math.tan(pitch)*width*.25,z,width*.52/Math.cos(pitch),.21,depth+.72,style===0?0x526469:0x996955);
+      surface.rotation.z=-side*pitch;
+    }
+    return;
+  }
+  if(style===2){
+    const roof=box(scene,x,y+.23,z,width+.68,.28,depth+.52,0x546b6d);
+    roof.rotation.z=-.10;
+    box(scene,x-width*.33,y+.21,z,width*.27,.67,depth*.80,0x697b79);
+    return;
+  }
+  box(scene,x,y+.12,z,width+.67,.28,depth+.60,0x45565e);
+  box(scene,x+width*.16,y+.51,z-depth*.10,width*.61,.54,depth*.62,0x728682);
+}
 function landmark(venue) {
   const {x,z,doorZ,kind,color,name}=venue;
   const side=Math.sign(doorZ-z);
@@ -195,8 +216,7 @@ function landmark(venue) {
     solid(x,h/2,z,w,h,d,color);
     const wingSide=n%2?-1:1;
     solid(x+wingSide*w*.38,h*.27,z-side*d*.47,w*.52,h*.54,d*.65,color);
-    const roof=box(scene,x,h+.27,z,w+.64,.45,d+.57,0x43565c);
-    roof.rotation.z=n%3===0?.054:-.028;
+    residenceRoof(x,h+.24,z,w,d,n);
     box(scene,x+wingSide*w*.38,h*.54+.18,z-side*d*.47,w*.57,.36,d*.70,0x69787a);
     const facade=z+side*(d*.5+.04);
     for(let bay=0;bay<3+(n%2);bay++){
@@ -204,6 +224,13 @@ function landmark(venue) {
       box(scene,wx,h*.69,facade,w*.12,1.22,.085,0x779ca6);
       box(scene,wx,h*.69-.66,facade,.97,.10,.19,0xbdb49d);
     }
+    if(n%3===0){
+      box(scene,x+w*.12,h*.49,facade+side*.65,w*.58,.23,1.28,0x677c7e);
+      box(scene,x+w*.12,h*.49+.46,facade+side*1.21,w*.58,.75,.085,0xa2b3b3);
+    }else if(n%3===1){
+      box(scene,venue.doorX,2.63,facade+side*.8,3.8,.17,1.71,0x61736c);
+      for(const sidePost of [-1,1])box(scene,venue.doorX+sidePost*1.64,1.35,facade+side*1.48,.12,2.5,.12,0x8c9280);
+    }else box(scene,x-w*.28,h*.57,facade,w*.17,h*.60,.092,0x708d95);
     box(scene,venue.doorX,1.2,facade,2.2,2.40,.12,0x415761);
     box(scene,venue.doorX,.17,venue.doorZ-side*.62,3.35,.23,2.6,0xb2aa98);
     sign(venue.name,venue.doorX,3.2,facade+side*.16,side>0?0:Math.PI,11);
@@ -464,7 +491,7 @@ for(const stop of fuelStops){
 function fuelPrompt(){
   if(!active?.roadLights||race||active.airborne)return '';
   const station=fuelStops.find(stop=>distanceTo(stop.x,stop.z)<5.2);
-  if(station&&active.fuel<99.8)return 'Refuel · F · 6 credits';
+  if(station&&active.fuel<99.8)return 'Refuel · F · 6 HPX Money';
   if(active.fuel<=0)return 'Request emergency fuel · F';
   return '';
 }
@@ -475,11 +502,11 @@ function useFuelStop(){
     campaign.credits-=6;
     active.fuel=100;
     saveCampaign();
-    sayCombat('Fuel tank full · 6 credits');
+    sayCombat('Fuel tank full · 6 HPX Money');
   }else if(active.fuel<=0){
     active.fuel=14;
     sayCombat('Roadside assistance added emergency fuel');
-  }else sayCombat('Refuelling costs 6 credits');
+  }else sayCombat('Refuelling costs 6 HPX Money');
   active.lowFuelWarned=false;
   return true;
 }
@@ -592,7 +619,7 @@ function collectCastleTreasure(){
   campaign.castleTreasures.push(item.id);
   campaign.credits+=item.reward;
   saveCampaign();
-  sayCombat(item.name+' found · +'+item.reward+' credits');
+  sayCombat(item.name+' found · +'+item.reward+' HPX Money');
   return true;
 }
 function tickCastle(dt,time,p){
@@ -708,7 +735,7 @@ fetch('/hpx-portraits.b64').then(async response=>{
   const index=Math.round(T.MathUtils.clamp(Number($('character').value)||0,0,looks.length-1));
   renderCharacterPortrait(index,looks[index]);
 }).catch(()=>{});
-try{$('character').value=localStorage.getItem('metroverse-character')||'0';}catch{}
+try{$('character').value=profileStorage.getItem('metroverse-character')||'0';}catch{}
 function chooseCharacter(){
   const index=T.MathUtils.clamp(Number($('character').value)||0,0,looks.length-1);
   const look=looks[index]||looks[0];
@@ -717,7 +744,7 @@ function chooseCharacter(){
   renderCharacterPortrait(index,look);
   $('portrait').setAttribute('aria-label',look.name+' portrait');
   $('home-preview').textContent=index>2?look.name+' · Solo free roam':home.name+' · '+home.district;
-  try{localStorage.setItem('metroverse-character',String(index));}catch{}
+  try{profileStorage.setItem('metroverse-character',String(index));}catch{}
 }
 $('character').onchange=chooseCharacter;
 chooseCharacter();
@@ -1142,7 +1169,7 @@ function toggleWorkEquipment(){
     tool.loaded=false;
     tool.on=false;
     tool.load.visible=false;
-    recordLeisure('aggregateLoads',20,'Aggregate delivered · +20 credits');
+    recordLeisure('aggregateLoads',20,'Aggregate delivered · +20 HPX Money');
     return;
   }
   if(tool.type==='spray'&&distanceTo(waterFill.x,waterFill.z)<4.2&&stopped&&tool.water<99){
@@ -1404,7 +1431,7 @@ function useDive(){
     campaign.credits+=25;
     diveMarker.visible=false;
     saveCampaign();
-    sayCombat('Wreck logged · +25 credits');
+    sayCombat('Wreck logged · +25 HPX Money');
   }else if(diving){diving=false;}
   else if(diveAir>=25){diving=true;}
   else sayCombat('Catch your breath at the surface');
@@ -1841,7 +1868,7 @@ sign('SERVICE BAY',79,3,-209,Math.PI,9);
 const foundryBeacon=box(scene,0,.15,0,2,.22,2,0xe9ae54,0xe9ae54);
 foundryBeacon.visible=false;
 let foundryTrial=null,foundryBest=0;
-try{foundryBest=Number(localStorage.getItem('hpx-foundry-lap'))||0;}catch{}
+try{foundryBest=Number(profileStorage.getItem('hpx-foundry-lap'))||0;}catch{}
 function foundryAction(){
   if(!active||active.boat||active.aircraft||race)return '';
   if(foundryTrial)return foundryTrial.fern?'Cancel Fernwild rally · F':'Cancel Foundry lap · F';
@@ -1886,8 +1913,8 @@ function tickFoundry(dt){
     let best=trial.time;
     try{
       const key='hpx-fernwild-rally';
-      best=Math.min(Number(localStorage.getItem(key))||Infinity,trial.time);
-      localStorage.setItem(key,String(best));
+      best=Math.min(Number(profileStorage.getItem(key))||Infinity,trial.time);
+      profileStorage.setItem(key,String(best));
     }catch{}
     sayCombat('Fernwild rally '+trial.time.toFixed(2)+' s · Best '+best.toFixed(2)+' s');
     foundryTrial=null;
@@ -1896,7 +1923,7 @@ function tickFoundry(dt){
   }
   if(!foundryBest||trial.time<foundryBest){
     foundryBest=trial.time;
-    try{localStorage.setItem('hpx-foundry-lap',String(foundryBest));}catch{}
+    try{profileStorage.setItem('hpx-foundry-lap',String(foundryBest));}catch{}
   }
   sayCombat('Lap '+trial.time.toFixed(2)+' s · Best '+foundryBest.toFixed(2)+' s');
   foundryTrial=null;
@@ -1909,7 +1936,8 @@ const willowGate={name:'Willowbend Forest Road',x:563,z:-34};
 const willowHome={name:'House 30 · Willowbend Split-Wing House',x:617.3,z:14.8};
 const willowSquare={name:'Willowbend Crescent',x:683,z:58};
 solid(620.5,-.32,44.5,251,.64,155,0x6a8063);
-for(const x of [496,745])solid(x,.55,44.5,.65,1.1,155,0x53685d);
+solid(745,.55,44.5,.65,1.1,155,0x53685d);
+for(const [z,length] of [[7.5,81],[96,52]])solid(496,.55,z,.65,1.1,length,0x53685d);
 solid(620.5,.55,121.6,250,1.1,.45,0x53685d);
 for(const [x,width] of [[523.5,57],[660.75,168.5]])solid(x,.55,-32.7,width,1.1,.45,0x53685d);
 function willowRoad(points,closed,width){
@@ -1935,10 +1963,38 @@ function willowRoad(points,closed,width){
   }
   return samples;
 }
+const coastHighway={name:'Eastlink Highway',x:309,z:75};
+const cityHighwayExit={name:'Eastlink · Downtown Exit',x:148,z:40};
+const willowHighwayExit={name:'Eastlink · Willowbend Exit',x:498,z:58};
+const inHighway=(x,z)=>x>=148&&x<=500&&z>=16&&z<=106;
+solid(324,-.32,61,352,.64,90,0x6a8063);
+for(const z of [16.3,105.7])solid(324,.51,z,352,1.02,.42,0x65726b);
+const highwayRoute=willowRoad([[145,40],[193,42],[236,48],[274,62],[309,75],[352,82],[397,73],[443,53],[478,55],[518,61],[529,60]],false,20);
+for(let i=2;i<highwayRoute.length-2;i++){
+  const point=highwayRoute[i],next=highwayRoute[i+1];
+  const dx=next.x-point.x,dz=next.z-point.z,span=Math.hypot(dx,dz);
+  for(const side of [-1,1]){
+    const edge=box(scene,point.x+side*dz/span*9.20,.080,point.z-side*dx/span*9.20,.12,.016,2.28,0xe9e1c9);
+    edge.rotation.y=Math.atan2(dx,dz);
+  }
+}
+function highwayGuide(x,z,direction,lines){
+  for(const dz of [-3.1,3.1])box(scene,x,2.92,z+dz,.14,5.84,.14,0x879492);
+  for(const [index,line] of lines.entries())sign(line,x,4.9-index*1.05,z,direction,10.0);
+}
+highwayGuide(173,53,-Math.PI/2,['EASTLINK HIGHWAY →','WILLOWBEND / FERNWILD']);
+highwayGuide(356,66,Math.PI/2,['← DOWNTOWN','HOSPITAL / CENTRAL METRO']);
+highwayGuide(475,70,-Math.PI/2,['WILLOWBEND EXIT →','CRESCENT / HOUSES 18–28']);
+highwayGuide(512,45,Math.PI/2,['← EASTLINK','DOWNTOWN / WESTFIELD']);
+for(const [x,z,w,d,h,c] of [[195,22,13,7,4.2,0x8e9b96],[235,72,12,10,6.3,0xb09b86],[285,35,17,9,5.4,0xa38d83],[386,96,12,8,4.8,0x749199],[447,22,20,9,7,0x9a937d]]){
+  solid(x,h/2,z,w,h,d,c);
+  box(scene,x-w*.16,h+.22,z,w*.8,.44,d+.35,0x586b71);
+  box(scene,x+w*.22,1.77,z+d*.5+.03,w*.30,1.77,.09,0x698f9f);
+}
 const willowApproach=willowRoad([[563,-80],[563,-34],[564,-13],[548,13]],false,11);
 const willowLoop=willowRoad([[548,13],[578,-2],[645,1],[697,21],[712,65],[677,97],[613,101],[557,82],[522,47]],true,12);
 const willowBranch=willowRoad([[697,21],[724,12],[715,-10]],false,8.2);
-const willowRoutes=[willowApproach,willowLoop,willowBranch];
+const willowRoutes=[highwayRoute,willowApproach,willowLoop,willowBranch];
 function willowPaved(x,z){
   return willowRoutes.some(route=>route.some(mark=>Math.hypot(mark.x-x,mark.z-z)<6.35));
 }
@@ -1948,7 +2004,7 @@ for(const lot of willowLots){
   const {x,z,w,d,h,c,wing,venue}=lot;
   solid(x,h/2,z,w,h,d,c);
   solid(x+wing*(w*.46),h*.23,z+d*.38,w*.61,h*.46,d*.61,c);
-  box(scene,x,h+.22,z,w+.6,.44,d+.52,0x4a5e63);
+  residenceRoof(x,h+.19,z,w,d,venue.houseNumber);
   box(scene,x+wing*w*.46,h*.46+.19,z+d*.38,w*.66,.36,d*.66,0x687e79);
   for(const dx of [-w*.28,w*.10,w*.33]){
     box(scene,x+dx,h*.69,z+d/2+.012,1.37,1.22,.056,0x759caa);
@@ -2092,7 +2148,7 @@ const trackMarker=new T.Mesh(new T.CylinderGeometry(2.9,3.8,8,24,1,true),
 trackMarker.visible=false;
 scene.add(trackMarker);
 let race=null,bestRace=0;
-try{bestRace=Number(localStorage.getItem('metroverse-race-best'))||0;}catch{}
+try{bestRace=Number(profileStorage.getItem('metroverse-race-best'))||0;}catch{}
 function flatRing(inner,outer,x,z,color,height){
   const mesh=new T.Mesh(new T.RingGeometry(inner,outer,96),new T.MeshBasicMaterial({color,side:T.DoubleSide}));
   mesh.rotation.x=-Math.PI/2;
@@ -2156,7 +2212,7 @@ function updateRace(dt){
       race.rank=1+rivals.filter(rival=>rival.period*raceLaps<race.finish).length;
       if(!bestRace||race.finish<bestRace){
         bestRace=race.finish;
-        try{localStorage.setItem('metroverse-race-best',String(bestRace));}catch{}
+        try{profileStorage.setItem('metroverse-race-best',String(bestRace));}catch{}
       }
     }
   }
@@ -2197,7 +2253,7 @@ ring.position.y=.09;
 marker.add(ring);
 scene.add(marker);
 let mission=0,checkpoint=0,remaining=0,retry=false;
-try{mission=Math.min(tasks.length,Math.max(0,Number.parseInt(localStorage.getItem('metroverse-mission'),10)||0));}catch{}
+try{mission=Math.min(tasks.length,Math.max(0,Number.parseInt(profileStorage.getItem('metroverse-mission'),10)||0));}catch{}
 let active=null,paused=true,started=false,orbit=0,pitch=.42,facing=0,hour=8,steps=0;
 let view=0,waypoint=null;
 const cameraViews=['Chase','Wide','Face','First person'];
@@ -2305,7 +2361,7 @@ function isRoadCar(car){return Boolean(car&&!car.bike&&!car.boat&&!car.aircraft)
 function beginTransfer(car,direction){
   if(Math.abs(car.speed)>1.6){sayCombat('Stop the car before using the driver door');return;}
   const from=direction==='exit'?driverSeat(car):player.position;
-  const safe=(x,z)=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z)||airportContains(x,z)||castleContains(x,z)||inWillow(x,z))&&
+  const safe=(x,z)=>(Math.max(Math.abs(x),Math.abs(z))<149||isCoastal(x,z)||inForest(x,z)||inProving(x,z)||airportContains(x,z)||castleContains(x,z)||inWillow(x,z)||inHighway(x,z))&&
     !isWater(x,z)&&obstacles.every(mesh=>mesh.position.y+mesh.scale.y/2<Math.max(home.groundAt(x,z),castleGround(x,z))+.22||
       Math.abs(x-mesh.position.x)>mesh.scale.x/2+.39||Math.abs(z-mesh.position.z)>mesh.scale.z/2+.39)&&
     cars.every(other=>other===car||Math.hypot(x-other.physics.position.x,z-other.physics.position.z)>1.62);
@@ -2587,7 +2643,7 @@ addQuickAction('Centre camera',()=>{
 });
 let touchMode='stick',touchHand='left',touchLook='normal';
 try{
-  const saved=JSON.parse(localStorage.getItem('hpx-touch-layout')||'null');
+  const saved=JSON.parse(profileStorage.getItem('hpx-touch-layout')||'null');
   if(saved){touchMode=saved.mode==='pad'?'pad':'stick';touchHand=saved.hand==='right'?'right':'left';touchLook=saved.look==='slow'?'slow':'normal';}
 }catch{}
 const modeButton=addQuickAction('Movement',()=>{touchMode=touchMode==='stick'?'pad':'stick';applyTouchLayout();},false);
@@ -2600,7 +2656,7 @@ function applyTouchLayout(){
   modeButton.textContent=touchMode==='stick'?'Movement: thumbstick':'Movement: arrow pad';
   handButton.textContent='Movement side: '+touchHand;
   lookButton.textContent='Swipe speed: '+touchLook;
-  try{localStorage.setItem('hpx-touch-layout',JSON.stringify({mode:touchMode,hand:touchHand,look:touchLook}));}catch{}
+  try{profileStorage.setItem('hpx-touch-layout',JSON.stringify({mode:touchMode,hand:touchHand,look:touchLook}));}catch{}
 }
 touchRoot.append(mobileQuick);
 applyTouchLayout();
@@ -2666,7 +2722,7 @@ function updateMissions(){
       checkpoint=0;
       remaining=0;
       retry=false;
-      try{localStorage.setItem('metroverse-mission',String(mission));}catch{}
+      try{profileStorage.setItem('metroverse-mission',String(mission));}catch{}
     }
   }
   const next=tasks[mission];
@@ -2685,7 +2741,7 @@ function hasSupport(entity,rest){
     world.contacts.some(({bi,bj,ni})=>(bi===entity&&ni.y<-.6)||(bj===entity&&ni.y>.6));
 }
 let bestAir=0,airNotice=0;
-try{bestAir=Number(localStorage.getItem('metroverse-airtime'))||0;}catch{}
+try{bestAir=Number(profileStorage.getItem('metroverse-airtime'))||0;}catch{}
 function updateAir(car,dt){
   const airborne=!hasSupport(car.physics,car.rest)&&car.physics.position.y>car.rest+.24;
   if(airborne)car.airTime+=dt;
@@ -2693,13 +2749,14 @@ function updateAir(car,dt){
     airNotice=3;
     if(car.airTime>bestAir){
       bestAir=car.airTime;
-      try{localStorage.setItem('metroverse-airtime',String(bestAir));}catch{}
+      try{profileStorage.setItem('metroverse-airtime',String(bestAir));}catch{}
     }
     car.airTime=0;
   }else car.airTime=0;
   car.airborne=airborne;
 }
 function roadSurface(x,z){
+  if(inHighway(x,z))return willowPaved(x,z)?'asphalt':'grass';
   if(inWillow(x,z))return willowPaved(x,z)?'asphalt':'grass';
   if(castleContains(x,z))return castleGround(x,z)>.04?'concrete':'grass';
   if(inForest(x,z))return home.groundAt(x,z)>.08?'concrete':Math.abs(z+80)<6.25?'gravel':'grass';
@@ -2817,6 +2874,7 @@ function drawMap(){
   minimap.fillRect(mx(-8.5),mz(-383),17*scale,234*scale);
   minimap.fillRect(mx(-76),mz(-278.5),153*scale,13*scale);
   minimap.fillStyle='#365941';
+  minimap.fillRect(mx(149),mz(16),351*scale,90*scale);
   minimap.fillRect(mx(495),mz(-33),251*scale,155*scale);
   minimap.fillRect(mx(forest.west),mz(forest.north),(forest.east-forest.west)*scale,(forest.south-forest.north)*scale);
   minimap.fillStyle='#a69370';
@@ -2952,7 +3010,7 @@ function useLeisure(){
     sportBall.visible=true;
   }else if(leisure?.type==='fish'){
     if(leisure.biting){
-      recordLeisure('fishCaught',5,'Catch logged · +5 credits');
+      recordLeisure('fishCaught',5,'Catch logged · +5 HPX Money');
       clearLeisure();
     }else sayCombat('Watch for the float to dip');
   }else if(distanceTo(hoopCourt.x,hoopCourt.z)<2){
@@ -2984,7 +3042,7 @@ function tickLeisure(dt){
     sportBall.position.x+=error*t;
     sportBall.position.y+=Math.sin(t*Math.PI)*1.24;
     if(t===1){
-      if(Math.abs(error)<.18)recordLeisure('basketsMade',3,'Basket scored · +3 credits');
+      if(Math.abs(error)<.18)recordLeisure('basketsMade',3,'Basket scored · +3 HPX Money');
       else sayCombat('Missed the basket');
       clearLeisure();
     }
@@ -3042,7 +3100,7 @@ function tickGolf(dt){
   round.velocity.multiplyScalar(Math.exp(-dt*.83));
   if(Math.hypot(ball.x-golfCup.x,ball.z-golfCup.z)<.23&&round.velocity.length()<2.4){
     campaign.golfBest=Math.min(campaign.golfBest||Infinity,round.strokes);
-    recordLeisure('golfRounds',8,'Holed in '+round.strokes+' · Best '+campaign.golfBest+' · +8 credits');
+    recordLeisure('golfRounds',8,'Holed in '+round.strokes+' · Best '+campaign.golfBest+' · +8 HPX Money');
     golfRun=null;
     golfBall.visible=false;
   }
@@ -3090,7 +3148,7 @@ function collectPostcard(){
   const complete=campaign.postcards.length===postcards.length;
   if(complete)campaign.credits+=25;
   saveCampaign();
-  sayCombat(complete?'Postcard collection complete · +30 credits':card.name+' collected · +5 credits');
+  sayCombat(complete?'Postcard collection complete · +30 HPX Money':card.name+' collected · +5 HPX Money');
   return true;
 }
 const locations=[
@@ -3131,6 +3189,9 @@ const locations=[
   castleTrail,
   castlePin,
   willowGate,
+  coastHighway,
+  cityHighwayExit,
+  willowHighwayExit,
   willowHome,
   willowSquare,
   {name:'Hilltop Home Driveway',x:664.5,z:-78},
@@ -3179,7 +3240,9 @@ $('clear-waypoint').onclick=()=>selectWaypoint(null);
 function drawRoute(ctx,p,target,mapX,mapZ){
   const nearest=value=>roads.reduce((best,road)=>Math.abs(value-road)<Math.abs(value-best)?road:best);
   const startRoad=nearest(p.z),endRoad=nearest(target.z),vertical=nearest(target.x);
-  const route=inWillow(target.x,target.z)?[...(p.x<149?[[p.x,startRoad],[120,startRoad],[120,-80]]:[]),...(inWillow(p.x,p.z)?[]:[[563,-80],[563,-33],[548,13]]),[target.x,target.z]]:target.x>=740&&target.z<-98&&target.z>-112?
+  const route=(inWillow(target.x,target.z)||inHighway(target.x,target.z))&&p.x<149?
+    [[p.x,startRoad],[120,startRoad],[120,40],...highwayRoute.filter((mark,index)=>index%8===0&&mark.x<target.x).map(mark=>[mark.x,mark.z]),[target.x,target.z]]:
+    inWillow(target.x,target.z)?[...(p.x<149?[[p.x,startRoad],[120,startRoad],[120,-80]]:[]),...(inWillow(p.x,p.z)?[]:[[563,-80],[563,-33],[548,13]]),[target.x,target.z]]:target.x>=740&&target.z<-98&&target.z>-112?
     [...(p.x<149?[[p.x,startRoad],[120,startRoad],[120,-80]]:[]),[695,-105],[745,-105],[target.x,target.z]]:target.z<-495&&target.x>130&&p.z>-495?
     [...(p.z>-150?[[p.x,startRoad],[0,startRoad],[0,-150]]:[]),[-78,-365],[-78,-515],[target.x,-515],[target.x,target.z]]:p.z<-150&&target.z<-150?[[target.x,target.z]]:target.z<-150?
     [[p.x,startRoad],[0,startRoad],[0,-150],[0,target.z],[target.x,target.z]]:p.z<-150?
@@ -3217,6 +3280,7 @@ function drawOverview(){
   overview.fillStyle='#8a8067';
   overview.fillRect(mapX(forest.west),mapZ(-85),mapX(forest.east)-mapX(forest.west),12.5*.61);
   overview.fillStyle='#567263';
+  overview.fillRect(mapX(149),mapZ(16),mapX(500)-mapX(149),90*.61);
   overview.fillRect(mapX(495),mapZ(-33),mapX(746)-mapX(495),155*.61);
   overview.strokeStyle='#b2b5a2';
   overview.lineWidth=2.6;
@@ -3350,7 +3414,7 @@ for(const [kind,dispatch] of Object.entries(dispatchJobs)){
   dispatch.stops.forEach(stage=>{stages[stage.id??kind]=stage;});
   const button=document.createElement('button');
   button.type='button';
-  button.textContent=dispatch.name+' · '+dispatch.pay+' credits';
+  button.textContent=dispatch.name+' · '+dispatch.pay+' HPX Money';
   button.onclick=()=>startJob(kind);
   jobMenu.querySelector('#cancel-job').before(button);
 }
@@ -3362,7 +3426,7 @@ const chapters=[
   {name:'Last Dispatch',brief:'Work with your partner, finish the Meridian job, and check the far runway.',jobs:['duo','vault','runway']}
 ];
 function jobCleared(kind){
-  try{return Number(localStorage.getItem('metroverse-job-'+kind))>0;}catch{return false;}
+  try{return Number(profileStorage.getItem('metroverse-job-'+kind))>0;}catch{return false;}
 }
 function nextChapterTask(){
   for(const chapter of chapters){
@@ -3505,13 +3569,14 @@ function onJobVenue(venue){
 }
 function endJob(message,completed=false){
   if(completed&&job){
-    showDispatchBanner('Job complete',jobNames[job.kind]);
-    campaign.credits+=dispatchJobs[job.kind]?.pay!==undefined?dispatchJobs[job.kind].pay+(job.bonus??0):job.kind==='duo'?60:40;
+    const reward=dispatchJobs[job.kind]?.pay!==undefined?dispatchJobs[job.kind].pay+(job.bonus??0):job.kind==='duo'?60:40;
+    showDispatchBanner('Job complete',jobNames[job.kind]+' · +'+reward+' HPX Money');
+    campaign.credits+=reward;
     if(job.kind==='duo')addBond(12);
     saveCampaign();
     try{
       const key='metroverse-job-'+job.kind;
-      localStorage.setItem(key,String((Number(localStorage.getItem(key))||0)+1));
+      profileStorage.setItem(key,String((Number(profileStorage.getItem(key))||0)+1));
     }catch{}
   }
   job=null;
@@ -3551,21 +3616,21 @@ function performJobAction(){
       sayCombat(stage.action+' complete');
     }else{
       job.bonus=job.kind==='cab'&&job.cab===active&&active.condition>=job.initialCondition?15:0;
-      endJob(dispatch.name+' complete · +'+(dispatch.pay+job.bonus)+' credits',true);
+      endJob(dispatch.name+' complete · +'+(dispatch.pay+job.bonus)+' HPX Money',true);
     }
     return;
   }
   if(job.phase==='towerPickup')job.phase='towerDelivery';
-  else if(job.phase==='towerDelivery')endJob('Downtown Office Delivery complete · +40 credits.',true);
+  else if(job.phase==='towerDelivery')endJob('Downtown Office Delivery complete · +40 HPX Money.',true);
   else if(job.phase==='safariReport'){
-    endJob('Fernwild Safari Survey complete · +40 credits.',true);
+    endJob('Fernwild Safari Survey complete · +40 HPX Money.',true);
   }else if(job.phase==='duoSignal'){
     job.phase='duoParcel';
     teamMessage(campaign.memory==='Help first'?'Maya: You covered my shift. I’ll return the favour.':'Maya: Key secured. Your turn, Ari.');
   }else if(job.phase==='duoParcel'){
     job.phase='duoHome';
   }else if(job.phase==='duoHome'){
-    endJob('Night Relay complete · +60 credits · bond increased.',true);
+    endJob('Night Relay complete · +60 HPX Money · bond increased.',true);
   }else if(job.phase==='console'){
     keys.clear();
     pointerKeys.clear();
@@ -3607,7 +3672,7 @@ function updateJob(dt){
   if(job.kind==='harbor'&&active?.boat&&distanceTo(stages[job.phase].target.x,stages[job.phase].target.z)<5){
     if(job.phase==='buoyOut')job.phase='buoyTurn';
     else if(job.phase==='buoyTurn')job.phase='buoyHome';
-    else endJob('Sable Channel Run complete · +40 credits.',true);
+    else endJob('Sable Channel Run complete · +40 HPX Money.',true);
     return;
   }
   if(job.phase==='board'&&active===ambulance){
@@ -3939,14 +4004,14 @@ function performHomeAction(action){
   const p=position();
   const state={...car.modelSpec,name:car.name||'Road car',x:p.x,z:p.z,heading:car.heading,condition:car.condition,fuel:car.fuel,top:car.top,accel:car.accel};
   try{
-    localStorage.setItem(parkingKey,JSON.stringify(state));
+    profileStorage.setItem(parkingKey,JSON.stringify(state));
     homeStoredCar=car;
     saveCampaign();
     sayCombat('Vehicle saved in your home garage');
   }catch{sayCombat('Browser storage is unavailable');}
 }
 try{
-  const saved=JSON.parse(localStorage.getItem(parkingKey));
+  const saved=JSON.parse(profileStorage.getItem(parkingKey));
   if(saved&&Math.abs(saved.x-24.5)<1.9&&Math.abs(saved.z+57)<2.2){
     saved.x+=hillHomeOffset.x;
     saved.z+=hillHomeOffset.z;
@@ -3971,7 +4036,7 @@ const tuningLabel=document.createElement('label');
 tuningLabel.textContent='Tuning';
 const tuningSelect=document.createElement('select');
 tuningSelect.setAttribute('aria-label','Vehicle tuning');
-for(const [key,label] of [['factory','Factory'],...Object.entries(tuningKits).map(([id,kit])=>[id,kit.label+' · '+kit.price+' credits'])]){
+for(const [key,label] of [['factory','Factory'],...Object.entries(tuningKits).map(([id,kit])=>[id,kit.label+' · '+kit.price+' HPX Money'])]){
   const option=document.createElement('option');
   option.value=key;
   option.textContent=label;
@@ -3982,7 +4047,7 @@ $('garage-options').before(tuningLabel);
 const garagePrice=model=>model===models[0]?0:Math.round(model.top*2.5+model.accel);
 const garageAccess=model=>garageOverride||!garagePrice(model)||campaign.ownedVehicles.includes(model.name);
 function garageBalance(){
-  return 'Credits: '+campaign.credits+(garageOverride?' · Full garage access':'');
+  return 'HPX Money: '+campaign.credits+(garageOverride?' · Full garage access':'');
 }
 const favoriteVehicleLabel=document.createElement('label');
 favoriteVehicleLabel.textContent='Quick-spawn favourite';
@@ -4020,7 +4085,7 @@ function openGarage(){
   if(scenicRide||ferryRider||home.climbing()||metroRider||busRider||paused||active||transfer||race||garage.open)return;
   keys.clear();
   pointerKeys.clear();
-  $('garage-status').textContent=indoors?.kind==='showroom'?'Showroom · Buy with credits. Spawn outside. '+garageBalance():indoors?'Go outside to spawn a vehicle.':garageBalance();
+  $('garage-status').textContent=indoors?.kind==='showroom'?'Showroom · Buy with HPX Money. Spawn outside. '+garageBalance():indoors?'Go outside to spawn a vehicle.':garageBalance();
   $('garage-search').value='';
   filterGarage();
   updateQuickSpawn();
@@ -4046,7 +4111,7 @@ function spawnVehicle(model){
   if(!garageAccess(model)){
     const price=garagePrice(model);
     if(campaign.credits<price){
-      $('garage-status').textContent='Need '+price+' credits to unlock '+model.name+'. '+garageBalance();
+      $('garage-status').textContent='Need '+price+' HPX Money to unlock '+model.name+'. '+garageBalance();
       return;
     }
     campaign.credits-=price;
@@ -4074,7 +4139,7 @@ function spawnVehicle(model){
   const tuningCost=tuningKits[kit]?.price??0;
   const needsKit=tuningCost&&!campaign.vehicleKits.includes(tuningKey)&&!garageOverride;
   if(needsKit&&campaign.credits<tuningCost){
-    $('garage-status').textContent='Need '+tuningCost+' credits for '+tuningKits[kit].label+'. '+garageBalance();
+    $('garage-status').textContent='Need '+tuningCost+' HPX Money for '+tuningKits[kit].label+'. '+garageBalance();
     return;
   }
   if(garageVehicle&&garageVehicle!==homeStoredCar){
@@ -4117,7 +4182,7 @@ for(const model of models){
   $('garage-options').append(button);
 }
 let recorded=new Set();
-try{recorded=new Set(JSON.parse(localStorage.getItem('metroverse-safari'))||[]);}catch{}
+try{recorded=new Set(JSON.parse(profileStorage.getItem('metroverse-safari'))||[]);}catch{}
 function safariSpot(){
   if(active||paused||!inForest(position().x,position().z))return null;
   return safari.observe(position(),job?.phase==='safariObserve'?job.sightings:recorded);
@@ -4125,7 +4190,7 @@ function safariSpot(){
 function recordSighting(animal){
   const {name,info}=animal.spec;
   recorded.add(name);
-  try{localStorage.setItem('metroverse-safari',JSON.stringify([...recorded]));}catch{}
+  try{profileStorage.setItem('metroverse-safari',JSON.stringify([...recorded]));}catch{}
   if(job?.phase==='safariObserve'){
     job.sightings.add(name);
     if(job.sightings.size===safariSpecies.length)job.phase='safariReport';
@@ -4144,7 +4209,7 @@ let lead=Number($('character').value)||0,following=true,teamNotice='',teamNotice
 const initialProfile=()=>({energy:100,hygiene:100,fitness:0,shirt:null});
 const campaign={castleTreasures:[],postcards:[],vehicleKits:[],ownedVehicles:[],bond:28,credits:120,memory:'',profiles:looks.map(()=>initialProfile())};
 try{
-  const saved=JSON.parse(localStorage.getItem('metroverse-campaign'));
+  const saved=JSON.parse(profileStorage.getItem('metroverse-campaign'));
   if(saved){
     campaign.renovated=saved.renovated===true;
     campaign.favoriteVehicle=models.some(model=>model.name===saved.favoriteVehicle)?saved.favoriteVehicle:'';
@@ -4178,8 +4243,22 @@ function updateHomeDecor(){
   }
 }
 updateHomeDecor();
+const balanceText=$('hpx-wallet-value'),balanceChange=$('hpx-wallet-change');
+const balanceFormat=new Intl.NumberFormat('en-IN',{maximumFractionDigits:0});
+let shownBalance=campaign.credits,balanceTimer;
+balanceText.textContent=balanceFormat.format(shownBalance);
 function saveCampaign(){
-  try{localStorage.setItem('metroverse-campaign',JSON.stringify(campaign));}catch{}
+  const delta=campaign.credits-shownBalance;
+  if(delta){
+    shownBalance=campaign.credits;
+    balanceText.textContent=balanceFormat.format(shownBalance);
+    balanceChange.textContent=(delta>0?'+':'−')+balanceFormat.format(Math.abs(delta));
+    balanceChange.dataset.gain=String(delta>0);
+    balanceChange.hidden=false;
+    clearTimeout(balanceTimer);
+    balanceTimer=setTimeout(()=>{balanceChange.hidden=true;},3300);
+  }
+  try{profileStorage.setItem('metroverse-campaign',JSON.stringify(campaign));}catch{}
 }
 function profile(){return campaign.profiles[lead]||campaign.profiles[0];}
 function bondName(){return ['Acquaintances','Partners','Trusted','In Sync'][Math.min(3,Math.floor(campaign.bond/25))];}
@@ -4299,7 +4378,7 @@ $('save-code').oninput=()=>{
 $('save-export').onclick=()=>{
   try{
     saveCampaign();
-    $('save-code').value=exportSave(localStorage);
+    $('save-code').value=exportSave(profileStorage);
     $('save-code').select();
     $('save-status').textContent='Backup ready to copy.';
     reviewedSave=null;
@@ -4319,7 +4398,7 @@ $('save-review').onclick=()=>{
 $('save-apply').onclick=()=>{
   if(!reviewedSave)return;
   try{
-    importSave(localStorage,reviewedSave);
+    importSave(profileStorage,reviewedSave);
     window.removeEventListener('pagehide',saveCampaign);
     location.reload();
   }catch{$('save-status').textContent='Import could not be saved.';}
@@ -4432,7 +4511,7 @@ function openPhone(){
   $('phone-weather').textContent='Westfield: '+airportState+' · Elevated metro shuttles between Central and Harbor | Now '+weather()+' · '+forecast[next%4]+' forecast at '+String(next*6%24).padStart(2,'0')+':00';
   const completed=Object.keys(jobNames).filter(jobCleared).length;
   const chapter=nextChapterTask()?.chapter;
-  $('phone-money').textContent='Credits '+campaign.credits+' · Jobs '+completed+'/'+Object.keys(jobNames).length+
+  $('phone-money').textContent='HPX Money '+campaign.credits+' · Jobs '+completed+'/'+Object.keys(jobNames).length+
     (chapter?' · Chapter '+(chapters.indexOf(chapter)+1)+'/5':' · Story complete')+' · Baskets '+(campaign.basketsMade??0)+' · Fish '+(campaign.fishCaught??0)+' · Golf best '+(campaign.golfBest||'—');
   $('phone-safari').textContent='Field guide · '+(recorded.size?[...recorded].join(', '):'No sightings logged');
   $('phone-memory').textContent=campaign.memory?'Origin choice: '+campaign.memory:'Choose how your partnership began. This changes partner dialogue.';
@@ -4524,7 +4603,7 @@ function tickBout(dt){
   if(b.time>0&&b.health>0&&b.rivalHealth>0)return;
   const win=b.rivalHealth<=0||(b.health>0&&b.score>b.rivalScore);
   if(win){campaign.credits+=30;saveCampaign();}
-  finishBout(win?'Bout won · +30 credits':b.health>0&&b.score===b.rivalScore?'Bout drawn':'Bout lost');
+  finishBout(win?'Bout won · +30 HPX Money':b.health>0&&b.score===b.rivalScore?'Bout drawn':'Bout lost');
 }
 const activityList={
   boxing:[],showroom:[],lounge:[{name:'Enjoy the lounge and recharge',cost:12,energy:25,bond:5}],
@@ -4544,15 +4623,15 @@ function openActivities(){
   keys.clear();
   pointerKeys.clear();
   $('activity-place').textContent=indoors.name;
-  const updateHint=()=>{$('activity-hint').textContent='Credits '+campaign.credits+' · '+(partnerNearby()?'Your partner is here':'Solo visit');};
+  const updateHint=()=>{$('activity-hint').textContent='HPX Money '+campaign.credits+' · '+(partnerNearby()?'Your partner is here':'Solo visit');};
   updateHint();
   const list=$('activity-options');
   list.replaceChildren();
   for(const activity of activityList[indoors.kind]){
     const button=document.createElement('button');
-    button.textContent=activity.name+(activity.cost?' · '+activity.cost+' credits':'');
+    button.textContent=activity.name+(activity.cost?' · '+activity.cost+' HPX Money':'');
     button.onclick=()=>{
-      if(campaign.credits<activity.cost){$('activity-hint').textContent='You need more credits. Complete a city job to earn some.';return;}
+      if(campaign.credits<activity.cost){$('activity-hint').textContent='You need more HPX Money. Complete a city job to earn some.';return;}
       const stats=profile();
       campaign.credits-=activity.cost;
       if(activity.tyres)campaign.tyreVoucher=true;
@@ -4585,7 +4664,7 @@ function filterGarage(){
   const query=$('garage-search').value.trim().toLowerCase();
   for(const [index,button] of [...$('garage-options').children].entries()){
     const model=models[index];
-    button.firstChild.textContent=model.name+(garageAccess(model)?' · Spawn':' · Unlock '+garagePrice(model)+' credits');
+    button.firstChild.textContent=model.name+(garageAccess(model)?' · Spawn':' · Unlock '+garagePrice(model)+' HPX Money');
     const type=garageCategory.value;
     const matches=type==='all'||(type==='road'&&!model.bike&&!model.aircraft)||
       (type==='bike'&&model.bike)||(type==='aircraft'&&model.aircraft)||(type==='owned'&&garageAccess(model));
@@ -4722,7 +4801,7 @@ dress(crossingWalker,1);
 crossingWalker.children.at(-1).visible=false;
 scene.add(crossingWalker);
 let trapApproach=null,trapRecord=0;
-try{trapRecord=Number(localStorage.getItem('hpx-speed-trap'))||0;}catch{}
+try{trapRecord=Number(profileStorage.getItem('hpx-speed-trap'))||0;}catch{}
 function tickSpeedTrap(){
   if(!active||active.boat||Math.abs(position().x)>8.5||position().z>-290){
     trapApproach=null;
@@ -4733,7 +4812,7 @@ function tickSpeedTrap(){
     const kmh=Math.round(Math.abs(active.speed)*3.6);
     if(kmh>trapRecord){
       trapRecord=kmh;
-      try{localStorage.setItem('hpx-speed-trap',String(kmh));}catch{}
+      try{profileStorage.setItem('hpx-speed-trap',String(kmh));}catch{}
     }
     sayCombat('Speed trap: '+kmh+' km/h · Best '+trapRecord+' km/h');
   }
@@ -5154,10 +5233,10 @@ if(renderer){
   scene.environmentIntensity=.65;
   reflection.dispose();
   environment.dispose();
-  try{$('graphics').value=localStorage.getItem('metroverse-graphics')||'detail';}catch{}
+  try{$('graphics').value=profileStorage.getItem('metroverse-graphics')||'detail';}catch{}
   $('graphics').onchange=()=>{
     resize();
-    try{localStorage.setItem('metroverse-graphics',$('graphics').value);}catch{}
+    try{profileStorage.setItem('metroverse-graphics',$('graphics').value);}catch{}
   };
   resize();
   window.addEventListener('resize',resize);
