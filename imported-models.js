@@ -33,7 +33,7 @@ function loadAsset(key) {
 }
 
 export function mountImportedModel(parent, key, length, width, ground, options = {}) {
-  const { axis = 'z', node, vehicle, keep = [], onMount, rotation = 0 } = options;
+  const { axis = 'z', node, vehicle, keep = [], onMount, rotation = 0, groundNode } = options;
   const fallback = parent.children.filter(part => !keep.includes(part));
   return loadAsset(key).then(({ scene }) => {
     if (!parent.parent) return;
@@ -63,7 +63,9 @@ export function mountImportedModel(parent, key, length, width, ground, options =
     }
     const center = bounds.getCenter(new T.Vector3());
     const scale = length / size[axis];
-    alignment.position.set(-center.x, -bounds.min.y, -center.z);
+    const reference=groundNode&&model.getObjectByName(groundNode);
+    const baseY=reference?new T.Box3().setFromObject(reference).max.y:bounds.min.y;
+    alignment.position.set(-center.x, -baseY, -center.z);
     pivot.scale.setScalar(Math.min(scale, width / size.x));
     pivot.position.y = ground;
     parent.add(pivot);
@@ -174,21 +176,33 @@ export function buildImportedDistricts(scene, addCollider) {
       district.anchor.visible = distance < 500;
       if (!district.loaded && distance < 430 && performance.now() >= (district.retryAt ?? 0)) {
         district.loaded = true;
-        mountImportedModel(district.anchor, district.key, district.length, district.width, 0, {
+        const newYork=district.key==='nyc';
+        mountImportedModel(district.anchor, district.key, district.length, district.width, newYork?.045:0, {
+          groundNode:newYork?'CITY_Road_Network':undefined,
           onMount(pivot) {
             pivot.updateWorldMatrix(true, true);
             const bounds = new T.Box3();
             const size = new T.Vector3();
             const center = new T.Vector3();
+            const skyline=[];
             pivot.traverse(mesh => {
               if (!mesh.isMesh) return;
+              const building=mesh.name.startsWith('CITY_Bldg_')||mesh.parent?.name.startsWith('CITY_Bldg_');
+              if(newYork&&!building)return;
               mesh.geometry.computeBoundingBox();
               bounds.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
               bounds.getSize(size);
               if (size.y < 3 || size.x < 2 || size.z < 2 ||
                   size.x > 65 || size.z > 65 || bounds.min.y > 8) return;
-              addCollider(bounds.getCenter(center), size);
+              bounds.getCenter(center);
+              if(newYork){
+                skyline.push({center:center.clone(),size:size.clone()});
+                size.x*=.84;
+                size.z*=.84;
+              }
+              addCollider(center, size);
             });
+            if(newYork) lightSkyline(district.anchor,skyline);
           }
         }).then(loaded => {
           if (loaded) return;
@@ -198,4 +212,25 @@ export function buildImportedDistricts(scene, addCollider) {
       }
     }
   };
+}
+
+function lightSkyline(anchor,buildings){
+  if(!buildings.length)return;
+  const material=new T.MeshBasicMaterial({color:0xffffff});
+  const accents=new T.InstancedMesh(new T.BoxGeometry(1,1,1),material,buildings.length*2);
+  const matrix=new T.Object3D();
+  const color=new T.Color();
+  buildings.forEach(({center,size},i)=>{
+    for(const side of [-1,1]){
+      matrix.position.copy(center).sub(anchor.position);
+      matrix.position.x+=side*size.x*.49;
+      matrix.position.z+=size.z*.505;
+      matrix.scale.set(.13,size.y*.83,.12);
+      matrix.updateMatrix();
+      const index=i*2+Number(side>0);
+      accents.setMatrixAt(index,matrix.matrix);
+      accents.setColorAt(index,color.setHex((i+Number(side>0))%3===0?0xd483ff:0x62f5ff));
+    }
+  });
+  anchor.add(accents);
 }

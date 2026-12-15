@@ -1612,6 +1612,16 @@ for(const [x,z,w,d] of worksRoads)box(scene,x,.056,z,w,.068,d,0x404a50);
 const waterfrontRoad=willowRoad([[276,-558],[281,-593],[280,-620],[301,-643],[362,-653],
   [433,-630],[503,-650],[566,-641],[617,-655],[684,-663],[756,-637],[830,-646],[904,-651],
   [967,-636],[1037,-653],[1092,-628],[1161,-645],[1227,-663],[1270,-706]],false,16);
+const nycConnector=willowRoad([[1037,-653],[1029,-674],[1021,-692],[1020,-708],[1020,-737]],false,10);
+const nycCenter={id:'nyc-annex',name:'New York Waterfront',x:1020,z:-792,desc:'Drive or walk into the uploaded New York street grid'};
+const nycGate={id:'nyc-gate',name:'New York Gateway',x:1020,z:-708,desc:'Street-level entrance from the HPX waterfront boulevard'};
+for(const x of [1013.4,1026.6]){
+  box(scene,x,3.2,-708,.48,6.4,.60,0x3b5064);
+  box(scene,x+.02,3.2,-707.67,.12,6.15,.08,0x47e7e0,0x1ea5b7);
+  for(const z of [-681,-693,-716])box(scene,x,.13,z,.22,.17,2.8,0x5fdfff,0x198aa9);
+}
+box(scene,1020,6.65,-708,13.6,.54,.71,0x546781);
+sign('NEW YORK · METRO LINK',1020,7.29,-707.58,0,12);
 for(const [x,z,w,d,h,color] of [
   [933,-592,16,13,6,0xa78567],[969,-604,23,15,9,0x75928d],[1001,-573,14,24,6,0x9c786b],
   [1032,-610,18,18,13,0x73849a],[1071,-591,26,14,8,0xa3997c],[1110,-582,15,15,5,0x997c72],
@@ -2918,7 +2928,8 @@ function roadSurface(x,z){
   }
   if(airportContains(x,z))return Math.abs(x+78)<16||Math.abs(z+421)<10&&x<11||Math.abs(x)<10&&z>-425||Math.abs(z+815)<8&&x<260||Math.abs(z+515)<6&&x<134||
     worksRoads.some(([rx,rz,w,d])=>Math.abs(x-rx)<w/2&&Math.abs(z-rz)<d/2)||
-    (x>260&&z<-550&&waterfrontRoad.some(point=>(point.x-x)**2+(point.z-z)**2<39))?'asphalt':'grass';
+    (x>260&&z<-550&&waterfrontRoad.some(point=>(point.x-x)**2+(point.z-z)**2<39))||
+    (x>1007&&x<1033&&z>-732&&z<-652)||(x>930&&x<1150&&z>-861&&z<-722)?'asphalt':'grass';
   return roads.some(road=>Math.abs(x-road-streetOffset(road,z,false))<streetHalfWidth||
     Math.abs(z-road-streetOffset(road,x,true))<streetHalfWidth)?'asphalt':'concrete';
 }
@@ -3324,7 +3335,7 @@ function collectPostcard(){
   return true;
 }
 const locations=[
-  {id:'nyc-annex',name:'New York Waterfront',x:1037,z:-653,desc:'Uploaded New York skyline and extended waterfront district'},
+  nycCenter,nycGate,
   {id:'waterfront-east',name:'East Waterfront Overlook',x:1270,z:-706,desc:'East end of the waterfront boulevard'},
   {id:'westfield-annex',name:'Westfield Airport Model Campus',x:210,z:-815,desc:'Enlarged uploaded airport model within Westfield International'},
   ...postcards,
@@ -3419,7 +3430,13 @@ function drawRoute(ctx,p,target,mapX,mapZ){
     [[0,p.z],[0,-421],[-78,-421],[target.x,target.z]]:
     target.id==='westfield-annex'?
     [...(p.z>airportSouth?[[0,p.z],[0,-421],[-78,-421]]:[]),[-78,-815],[target.x,target.z]]:
-    target.id==='nyc-annex'||target.id==='waterfront-east'?
+    target===nycCenter||target===nycGate?
+    [...(p.z>-550?[[-78,-515],[240,-515],[240,-558]]:[]),
+      ...(p.z>-675?waterfrontRoad.filter((mark,index)=>index%5===0&&mark.x>=Math.min(p.x,1016)&&mark.x<=1037)
+        .map(mark=>[mark.x,mark.z]):[]),
+      ...(p.z>-734?nycConnector.filter((mark,index)=>index%4===0&&mark.z<=Math.min(-653,p.z+5)&&mark.z>=Math.max(-737,target.z))
+        .map(mark=>[mark.x,mark.z]):[]),[target.x,target.z]]:
+    target.id==='waterfront-east'?
     [...(p.z>-550?[[-78,-515],[240,-515],[240,-558]]:[]),
       ...waterfrontRoad.filter((mark,index)=>index%5===0&&mark.x>=Math.min(p.x,target.x-20)&&mark.x<=target.x)
         .map(mark=>[mark.x,mark.z]),[target.x,target.z]]:
@@ -3457,6 +3474,12 @@ function drawOverview(){
   overview.strokeStyle='#a2a9af';
   overview.lineWidth=2;
   waterfrontRoad.forEach((p,i)=>i?overview.lineTo(mapX(p.x),mapZ(p.z)):overview.moveTo(mapX(p.x),mapZ(p.z)));
+  overview.stroke();
+  overview.beginPath();
+  overview.strokeStyle='#65d5da';
+  overview.moveTo(mapX(1037),mapZ(-653));
+  for(const p of nycConnector)overview.lineTo(mapX(p.x),mapZ(p.z));
+  overview.lineTo(mapX(nycCenter.x),mapZ(nycCenter.z));
   overview.stroke();
   overview.fillStyle='#a2a9af';
   for(const [x,z,w,d] of worksRoads)
