@@ -1522,27 +1522,32 @@ function useDive(){
 }
 buildProving(scene,(x,y,z,w,h,d,color)=>{
   if(z===-388&&w===192){
-    solid(-94,y,z,4,h,d,color);
-    return solid(15,y,z,162,h,d,color);
+    solid(-54,y,z,84,h,d,color);
+    return solid(54,y,z,84,h,d,color);
   }
   return solid(x,y,z,w,h,d,color);
 },body,C,box,sign);
-const airportNorth=-1161;
+const airportNorth=-1420,airportSouth=-388;
+const airportDepth=airportSouth-airportNorth,airportCenter=(airportNorth+airportSouth)/2;
 const waterfrontBounds={left:904,right:1314,north:-955,south:-515};
 const inWaterfront=(x,z)=>x>=waterfrontBounds.left&&x<waterfrontBounds.right&&z>waterfrontBounds.north&&z<waterfrontBounds.south;
 const airportContains=(x,z)=>(x>-96&&x<904&&z>=airportNorth&&z<=-388)||inWaterfront(x,z);
-solid(404,-.27,(airportNorth-388)/2,1000,.54,773,0x597363);
-solid(-96,.65,(airportNorth-388)/2,.8,1.3,773,0x77848a);
+solid(404,-.27,airportCenter,1000,.54,airportDepth,0x597363);
+solid(-96,.65,airportCenter,.8,1.3,airportDepth,0x77848a);
 solid(904,.65,(airportNorth-955)/2,.8,1.3,206,0x77848a);
 solid(904,.65,(-515-388)/2,.8,1.3,127,0x77848a);
 solid(1109,-.27,-735,410,.54,440,0x667967);
 solid(1314,.65,-735,.8,1.3,440,0x77848a);
 for(const z of [-955,-515])solid(1109,.65,z,410,1.3,.8,0x77848a);
 solid(404,.65,airportNorth,1000,1.3,.8,0x77848a);
-box(scene,-78,.054,-766,22,.075,792,0x363f49);
-for(let z=-392;z>airportNorth+5;z-=14){
+const runwaySouth=-408,runwayNorth=-1408;
+box(scene,-78,.054,(runwaySouth+runwayNorth)/2,32,.075,runwaySouth-runwayNorth,0x363f49);
+box(scene,0,.056,-406,19,.07,37,0x424b52);
+box(scene,-38,.057,-421,97,.07,18,0x424b52);
+sign('WESTFIELD INTERNATIONAL · AIRPORT GATE',0,4,-399,0,19);
+for(let z=runwaySouth-5;z>runwayNorth;z-=14){
   box(scene,-78,.103,z,.24,.022,5.5,0xeee2bd);
-  for(const x of [-88,-68])box(scene,x,.094,z,.18,.12,.18,0x75daff,0x75daff);
+  for(const x of [-92,-64])box(scene,x,.094,z,.18,.12,.18,0x75daff,0x75daff);
 }
 for(const z of [-515,-815,-1090]){
   box(scene,31,.053,z,204,.06,12,0x464e52);
@@ -1617,7 +1622,8 @@ for(const [x,z,w,d,h,color] of [
   box(scene,x+w*.14,h+.36,z-d*.08,w*.62,.72,d*.74,0x435964);
   for(let y=2;y<h-.8;y+=3)box(scene,x,y,z+d/2+.04,w*.70,.68,.10,0x6c9ba9);
 }
-sign('WESTFIELD AIRPORT ANNEX',275,3,-610,0,10);
+box(scene,177,.055,-815,112,.07,15,0x464e52);
+sign('WESTFIELD MODEL CAMPUS',205,3,-805,0,13);
 sign('NEW YORK WATERFRONT',628,3,-662,0,10);
 for(let x=131;x<236;x+=8)box(scene,x,.099,-515,3.6,.018,.15,0xe2c697);
 sign('NORTHLINE WORKS',150,3.4,-523,0,13);
@@ -1653,56 +1659,54 @@ for(const [x,z] of [[161,-542],[178,-548],[198,-549]]){
   solid(x,1.35,z,4.8,2.7,12,0x697975);
   box(scene,x,1.2,z+6.02,4.45,2.23,.08,0xa48e6e);
 }
-const airfield={name:'Westfield Airport',x:-78,z:-182};
-const airbase={name:'Westfield Air Guard Base',x:-78,z:-358};
-const apron={name:'Aircraft Spawn Apron',x:-78,z:-177};
-box(scene,-78,.055,-270,17,.07,205,0x363f49);
-for(let z=-172;z>-372;z-=8)box(scene,-78,.099,z,.20,.025,3.5,0xecdcb1);
-for(const x of [-86,-70])for(let z=-170;z>-374;z-=12)
-  box(scene,x,.11,z,.19,.1,.19,0x6fdbff,0x6fdbff);
-for(const [x,z,label] of [[-58,-361,'AIR GUARD HANGAR']]){
+const airfield={name:'Westfield Airport',x:-78,z:-467};
+const airbase={name:'Westfield Air Guard Base',x:-78,z:-643};
+const apron={name:'Aircraft Spawn Apron',x:-78,z:-462};
+box(scene,-62,.048,-465,47,.06,50,0x505c65);
+sign('AIRCRAFT SPAWN APRON',-54,3.4,-445,0,12);
+for(const [x,z,label] of [[-58,-646,'AIR GUARD HANGAR']]){
   solid(x,2.7,z,11,5.4,14,0x496373);
   for(const dx of [-3.6,0,3.6])box(scene,x+dx,2.2,z+7.05,2.8,2.3,.14,0x729db0);
   sign(label,x,4.6,z+7.12,0,10);
 }
 // Open central entrance, ground concourse, and stair access to the viewing gallery.
-const terminalX=-43,terminalZ=-199;
+const terminalX=-43,terminalZ=-484;
 solid(terminalX,8.35,terminalZ,36,.5,30,0x657b86);
 for(const side of [-1,1]){
   solid(terminalX+side*18,4.05,terminalZ,.4,8.1,30,0x546d7c);
-  solid(terminalX+side*10.25,3.96,-184,15.5,7.92,.35,0x516e7d);
-  for(const x of [6,10,14])box(scene,terminalX+side*x,5.72,-183.78,3.08,1.63,.08,0x88acb4);
+  solid(terminalX+side*10.25,3.96,-469,15.5,7.92,.35,0x516e7d);
+  for(const x of [6,10,14])box(scene,terminalX+side*x,5.72,-468.78,3.08,1.63,.08,0x88acb4);
 }
-solid(terminalX,4.05,-214,36,8.1,.36,0x516e7d);
-solid(terminalX,5.76,-184,5.2,4.55,.36,0x516e7d);
-sign('WESTFIELD INTERNATIONAL',terminalX,5.12,-183.76,0,23);
+solid(terminalX,4.05,-499,36,8.1,.36,0x516e7d);
+solid(terminalX,5.76,-469,5.2,4.55,.36,0x516e7d);
+sign('WESTFIELD INTERNATIONAL',terminalX,5.12,-468.76,0,23);
 box(scene,terminalX,.048,terminalZ,35,.04,29,0xc3c5b6);
-solid(terminalX,3.86,-210,35.55,.28,8,0x7c8f96);
+solid(terminalX,3.86,-495,35.55,.28,8,0x7c8f96);
 for(const x of [-55,-48,-39]){
-  solid(x,.59,-204,4.4,1.18,1.45,0x586c75);
-  box(scene,x,1.22,-204,4.65,.12,1.58,0xbca17d);
-  box(scene,x,1.57,-204.2,.71,.48,.12,0x283e48);
+  solid(x,.59,-489,4.4,1.18,1.45,0x586c75);
+  box(scene,x,1.22,-489,4.65,.12,1.58,0xbca17d);
+  box(scene,x,1.57,-489.2,.71,.48,.12,0x283e48);
 }
 for(const x of [-56,-49,-42,-37]){
-  solid(x,.26,-190,3.4,.52,.73,0x546b77);
-  box(scene,x,.66,-190.29,3.4,.5,.14,0x546b77);
-  solid(x,4.25,-210,2.8,.5,.7,0x546b77);
+  solid(x,.26,-475,3.4,.52,.73,0x546b77);
+  box(scene,x,.66,-475.29,3.4,.5,.14,0x546b77);
+  solid(x,4.25,-495,2.8,.5,.7,0x546b77);
 }
 const stairX=-29.5,run=12,rise=4,angle=Math.atan2(rise,run);
-const stairs=body(stairX,1.88,-200,new C.Box(new C.Vec3(1.55,.12,Math.hypot(run,rise)/2)));
+const stairs=body(stairX,1.88,-485,new C.Box(new C.Vec3(1.55,.12,Math.hypot(run,rise)/2)));
 stairs.quaternion.setFromEuler(angle,0,0);
 stairs.aabbNeedsUpdate=true;
 for(let step=0;step<24;step++){
   const fraction=(step+.5)/24;
-  box(scene,stairX,fraction*rise-.075,-194-fraction*run,3.1,.15,.5,0x85959a);
+  box(scene,stairX,fraction*rise-.075,-479-fraction*run,3.1,.15,.5,0x85959a);
 }
 for(const x of [stairX-1.57,stairX+1.57]){
-  const rail=box(scene,x,2.85,-200,.08,.10,Math.hypot(run,rise),0x303f45);
+  const rail=box(scene,x,2.85,-485,.08,.10,Math.hypot(run,rise),0x303f45);
   rail.rotation.x=angle;
-  for(const f of [.05,.25,.45,.65,.85])box(scene,x,.43+f*rise,-194-f*run,.07,.86,.07,0x303f45);
+  for(const f of [.05,.25,.45,.65,.85])box(scene,x,.43+f*rise,-479-f*run,.07,.86,.07,0x303f45);
 }
-sign('VIEWING GALLERY',stairX,2.5,-193.7,0,5);
-sign('DEPARTURES · EVERY 2 HOURS',-48,3,-213.72,0,13);
+sign('VIEWING GALLERY',stairX,2.5,-478.7,0,5);
+sign('DEPARTURES · EVERY 2 HOURS',-48,3,-498.72,0,13);
 function aircraftMesh(model,color=model.color){
   const mesh=new T.Group();
   const rotor=model.aircraft==='heli';
@@ -1754,7 +1758,7 @@ function fly(dt,throttle,turn,descend,climb){
   const eastLimit=nextZ<=-391?900:90;
   const southLimit=nextX>90?-391:-156;
   p.x=T.MathUtils.clamp(nextX,-90,eastLimit);
-  p.z=T.MathUtils.clamp(nextZ,airportNorth+3,southLimit);
+  p.z=T.MathUtils.clamp(nextZ,airportNorth+3,Math.min(airportSouth-3,southLimit));
   craft.physics.quaternion.setFromEuler(0,craft.heading,0);
   craft.steer=T.MathUtils.lerp(craft.steer,turn,Math.min(1,dt*6));
   craft.flightPitch=p.y<=craft.rest+.02?0:T.MathUtils.clamp(-lift*.025,-.26,.23);
@@ -1771,9 +1775,9 @@ for(const station of venues.filter(venue=>venue.kind==='metro')){
 }
 const scheduledFlight=aircraftMesh({aircraft:'plane',color:0xf3e6d4});
 scene.add(scheduledFlight);
-const westfieldGate={name:'Westfield Passenger Gate',x:-67,z:-188};
+const westfieldGate={name:'Westfield Passenger Gate',x:-67,z:-473};
 const flightStairs=new T.Group();
-flightStairs.position.set(-76.65,0,-195);
+flightStairs.position.set(-76.65,0,-480);
 scene.add(flightStairs);
 for(let i=0;i<8;i++)box(flightStairs,2.4-i*.30,.07+i*.10,0,.32,.14+i*.20,1.06,0x8a9da4);
 sign('PASSENGER GATE',-66,2.9,-186,0,8);
@@ -1801,14 +1805,14 @@ function tickAirport(dt){
   flightStairs.visible=boarding;
   if(approaching){
     const t=stage/27;
-    scheduledFlight.position.set(-78,.12+(1-t)**2*34,-357+162*t);
+    scheduledFlight.position.set(-78,.12+(1-t)**2*34,-642+162*t);
     scheduledFlight.rotation.y=0;
   }else if(boarding){
-    scheduledFlight.position.set(-78,.12,-195);
+    scheduledFlight.position.set(-78,.12,-480);
     scheduledFlight.rotation.y=Math.PI;
   }else{
     const t=Math.max(0,(stage-84)/27);
-    scheduledFlight.position.set(-78,.12+t*t*38,-195-165*t);
+    scheduledFlight.position.set(-78,.12+t*t*38,-480-165*t);
     scheduledFlight.rotation.y=Math.PI;
   }
   for(const [i,person] of airportTravelers.entries()){
@@ -1816,7 +1820,7 @@ function tickAirport(dt){
     person.visible=boarding&&t<1;
     if(!person.visible)continue;
     const x=t<0?-65+i%2*.7:T.MathUtils.lerp(-65,-77.02,Math.min(1,t));
-    const z=t<0?-192-i*.72:T.MathUtils.lerp(-192-i*.72,-195,Math.min(1,t));
+    const z=t<0?-477-i*.72:T.MathUtils.lerp(-477-i*.72,-480,Math.min(1,t));
     const up=T.MathUtils.smoothstep(t,.80,1)*.84;
     person.position.set(x,.5+up,z);
     person.rotation.y=-Math.PI/2;
@@ -2912,7 +2916,7 @@ function roadSurface(x,z){
       Math.hypot(x-48,z+266)<31||motorRoads.some(([rx,rz,w,d])=>Math.abs(x-rx)<w/2&&Math.abs(z-rz)<d/2));
     return paved?'asphalt':'grass';
   }
-  if(airportContains(x,z))return Math.abs(x+78)<11||Math.abs(z+515)<6&&x<134||
+  if(airportContains(x,z))return Math.abs(x+78)<16||Math.abs(z+421)<10&&x<11||Math.abs(x)<10&&z>-425||Math.abs(z+815)<8&&x<260||Math.abs(z+515)<6&&x<134||
     worksRoads.some(([rx,rz,w,d])=>Math.abs(x-rx)<w/2&&Math.abs(z-rz)<d/2)||
     (x>260&&z<-550&&waterfrontRoad.some(point=>(point.x-x)**2+(point.z-z)**2<39))?'asphalt':'grass';
   return roads.some(road=>Math.abs(x-road-streetOffset(road,z,false))<streetHalfWidth||
@@ -3032,7 +3036,7 @@ function drawMap(){
   minimap.fillStyle='#172635';
   minimap.fillRect(0,0,170,170);
   minimap.fillStyle='#4b675c';
-  minimap.fillRect(mx(-96),mz(airportNorth),1000*scale,773*scale);
+  minimap.fillRect(mx(-96),mz(airportNorth),1000*scale,airportDepth*scale);
   minimap.fillRect(mx(waterfrontBounds.left),mz(waterfrontBounds.north),
     (waterfrontBounds.right-waterfrontBounds.left)*scale,(waterfrontBounds.south-waterfrontBounds.north)*scale);
   minimap.fillRect(mx(proving.left),mz(proving.north),(proving.right-proving.left)*scale,(proving.south-proving.north)*scale);
@@ -3322,7 +3326,7 @@ function collectPostcard(){
 const locations=[
   {id:'nyc-annex',name:'New York Waterfront',x:1037,z:-653,desc:'Uploaded New York skyline and extended waterfront district'},
   {id:'waterfront-east',name:'East Waterfront Overlook',x:1270,z:-706,desc:'East end of the waterfront boulevard'},
-  {id:'westfield-annex',name:'Westfield Airport Annex',x:280,z:-620,desc:'Imported airport via the terminal access road'},
+  {id:'westfield-annex',name:'Westfield Airport Model Campus',x:210,z:-815,desc:'Enlarged uploaded airport model within Westfield International'},
   ...postcards,
   ...venues.filter(venue=>venue.owner===0),
   ...venues.filter(venue=>venue.owner!==0),
@@ -3411,7 +3415,11 @@ $('clear-waypoint').onclick=()=>selectWaypoint(null);
 function drawRoute(ctx,p,target,mapX,mapZ){
   const nearest=value=>roads.reduce((best,road)=>Math.abs(value-road)<Math.abs(value-best)?road:best);
   const startRoad=nearest(p.z),endRoad=nearest(target.z),vertical=nearest(target.x);
-  const route=target.id==='nyc-annex'||target.id==='westfield-annex'||target.id==='waterfront-east'?
+  const route=[airfield,airbase,apron,westfieldGate].includes(target)&&p.z>airportSouth?
+    [[0,p.z],[0,-421],[-78,-421],[target.x,target.z]]:
+    target.id==='westfield-annex'?
+    [...(p.z>airportSouth?[[0,p.z],[0,-421],[-78,-421]]:[]),[-78,-815],[target.x,target.z]]:
+    target.id==='nyc-annex'||target.id==='waterfront-east'?
     [...(p.z>-550?[[-78,-515],[240,-515],[240,-558]]:[]),
       ...waterfrontRoad.filter((mark,index)=>index%5===0&&mark.x>=Math.min(p.x,target.x-20)&&mark.x<=target.x)
         .map(mark=>[mark.x,mark.z]),[target.x,target.z]]:
@@ -3437,12 +3445,14 @@ function drawRoute(ctx,p,target,mapX,mapZ){
 function drawOverview(){
   overview.setTransform(2,0,0,2,0,0);
   const mapX=value=>value<-250?124.25+(value+250)*.165:value>150?250.25+(value-150)*.085:203+value*.315;
-  const mapZ=value=>value<-388?59+(value+388)*.067:253+value*.50;
+  const mapZ=value=>value<-388?59+(value+388)*.05:253+value*.50;
   overview.fillStyle='#142233';
   overview.fillRect(0,0,360,360);
   overview.fillStyle='#4b675c';
   overview.fillRect(mapX(-96),mapZ(airportNorth),mapX(904)-mapX(-96),mapZ(-388)-mapZ(airportNorth));
   overview.fillRect(mapX(waterfrontBounds.left),mapZ(waterfrontBounds.north),mapX(waterfrontBounds.right)-mapX(waterfrontBounds.left),mapZ(waterfrontBounds.south)-mapZ(waterfrontBounds.north));
+  overview.fillStyle='#adb8bd';
+  overview.fillRect(mapX(-94),mapZ(runwayNorth),mapX(-62)-mapX(-94),mapZ(runwaySouth)-mapZ(runwayNorth));
   overview.beginPath();
   overview.strokeStyle='#a2a9af';
   overview.lineWidth=2;
@@ -3566,8 +3576,8 @@ const dispatchJobs={
     {id:'bluewaterDrop',target:{x:-810,z:77},detail:'Stop your boat at the Bluewater Reserve waypoint.',action:'Release supply marker',ride:'boat'}
   ]},
   runway:{name:'Westfield Runway Check',pay:85,stops:[
-    {target:{x:-78,z:-177},detail:'Spawn and board an aircraft at Westfield, then stop on the apron.',action:'Start runway check',ride:'aircraft',next:'runwayDrop',time:150},
-    {id:'runwayDrop',target:{x:-78,z:-1050},detail:'Fly north along Westfield’s runway, land near the far marker, and stop.',action:'Log runway landing',ride:'aircraft'}
+    {target:apron,detail:'Spawn and board an aircraft at Westfield, then stop on the apron.',action:'Start runway check',ride:'aircraft',next:'runwayDrop',time:150},
+    {id:'runwayDrop',target:{x:-78,z:-1320},detail:'Fly north along Westfield’s runway, land near the far marker, and stop.',action:'Log runway landing',ride:'aircraft'}
   ]}
 };
 const stages={
@@ -4287,7 +4297,7 @@ $('garage-search').addEventListener('keydown',event=>{
   filterGarage();
 });
 function spawnVehicle(model){
-  if(model.aircraft&&(!inProving(position().x,position().z)||distanceTo(apron.x,apron.z)>16)){
+  if(model.aircraft&&(!airportContains(position().x,position().z)||distanceTo(apron.x,apron.z)>16)){
     selectWaypoint(locations.find(location=>location.name===apron.name));
     $('garage-status').textContent='Aircraft spawn spot marked. Close the garage, follow the mint marker, then open the garage again.';
     return;
