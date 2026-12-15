@@ -8,8 +8,8 @@ export function dressStreets(scene,roads,blocks){
   const add=(name,x,y,z,w,h,d)=>{if(!batches.has(name))batches.set(name,[]);batches.get(name).push([x,y,z,w,h,d]);};
   for(const {x,z,park} of blocks){
     for(const side of [-1,1]){
-      add('curb',x,.073,z+side*13.2,26.7,.13,.26);
-      add('curb',x+side*13.2,.073,z,.26,.13,26.7);
+      add('curb',x,.073,z+side*11.7,23.6,.13,.26);
+      add('curb',x+side*11.7,.073,z,.26,.13,23.6);
     }
     if(Math.abs(x)>65||Math.abs(z)>65)continue;
     add('concrete',x+9,.31,z-11.7,2.15,.31,.93);

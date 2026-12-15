@@ -4,12 +4,12 @@ import { importedHandling, importedFlightLift } from './imported-physics.js';
 import { furnishResidence } from './residences.js';
 import * as T from 'three';
 import { exportSave, reviewSave, importSave } from './saves.js';
-import { proving, provingLocations, inProving, buildProving } from './proving-ground.js';
+import { proving, provingLocations, inProving, buildProving, buildContainerSkyway } from './proving-ground.js';
 import { phaseAt, signalAhead, buildSignals } from './traffic-signals.js';
 import { buildHome, housePin, bay, hillHomeOffset } from './home.js';
 import { buildTower, towerLocation, towerStops } from './tower.js';
 import { dressStreets, asphaltSurface } from './streetscape.js';
-import { buildCityRoads, streetOffset } from './city-roads.js';
+import { buildCityRoads, streetOffset, streetHalfWidth } from './city-roads.js';
 import { cityPatrolZone, patrolSpawn, closestRoadNode, steerPatrol } from './road-pursuit.js';
 import { makeDriverTransfer, animateTransfer, driverSeat, roadPosition } from './driver-entry.js';
 import { createForest, forest, forestLocations, inForest, safariSpecies } from './forest.js';
@@ -156,7 +156,7 @@ for(let i=0;i<roads.length-1;i++)for(let j=0;j<roads.length-1;j++){
   if((x===60&&z===-20)||(x===20&&z===-60)||(i+2*j)%7===0||venues.some(item=>item.x===x&&item.z===z))continue;
   const n=nextResidenceNumber++;
   const side=n%2?1:-1;
-  const houseX=x+((n*7)%9-4)*.5,houseZ=z+((n*5)%7-3)*.46;
+  const houseX=x+((n*7)%9-4)*.75,houseZ=z+((n*5)%7-3)*.73;
   venues.push(numberedHome(n,{x:houseX,z:houseZ,lotX:x,lotZ:z,doorX:houseX-2+(n%4)*1.25,
     doorZ:houseZ+side*12,color:homeColours[n%6],district:'Downtown',exterior:true}));
 }
@@ -276,7 +276,7 @@ for (let i=0;i<roads.length-1;i++) for (let j=0;j<roads.length-1;j++) {
   const towerBlock=(x===60&&z===-20)||(x===20&&z===-60);
   const park=!towerBlock&&!venue&&(i+2*j)%7===0;
   layout.push({x,z,park});
-  box(scene,x,0.08,z,26.7,0.16,26.7,park?0x50735b:0x8b9da6);
+  box(scene,x,0.08,z,23.6,0.16,23.6,park?0x50735b:0x8b9da6);
   if(towerBlock)continue;
   if(venue){landmark(venue);continue;}
   if (park) {
@@ -1425,14 +1425,17 @@ const cars=[
   makeCar(83,46,0x9d83ef,0)
 ];
 let streetTime=0;
-const traffic=Array.from({length:10},(_,index)=>{
+let nextTrafficImport=0;
+const traffic=Array.from({length:18},(_,index)=>{
   const paint=[0x5a8ebd,0xefce8b,0x70ad9b,0xb88eab,0xe5e7de,0xb8694e];
   const model=makeCar(0,0,paint[index%paint.length],0,true).mesh;
   const physics=body(145,.63,145,new C.Box(new C.Vec3(1,.63,1.8)));
-  const r=(index<6?120:40)+(index%2===0?-2.8:2.8);
-  const route=[[-r,-r],[r,-r],[r,r],[-r,r]];
+  const r=[120,80,40][Math.floor(index/6)];
+  const lane=index%2?-3.15:3.15;
+  const route=[[-r+lane,-r+lane],[r-lane,-r+lane],[r-lane,r-lane],[-r+lane,r-lane]];
   if(index%2)route.reverse();
-  return {model,physics,route,leg:Math.floor(index/2)%4,distance:12+(index*23)%(r*2-24),heading:0,speed:0};
+  const imported=index===4?'ferrari':['gemera',null,'diablo',null,null,null][index%6];
+  return {model,physics,route,r,imported,leg:Math.floor(index/2)%4,distance:12+(index*23)%(r*2-24),heading:0,speed:0};
 });
 function updateTraffic(dt){
   streetTime+=dt;
@@ -1452,16 +1455,32 @@ function updateTraffic(dt){
     car.speed=T.MathUtils.lerp(car.speed,desired,1-Math.exp(-dt*(desired<car.speed?7:2.3)));
     if(car.speed<.045)car.speed=0;
     const next=car.distance+Math.min(car.speed*dt,stop);
-    const x=from[0]+dx*Math.min(1,next/length),z=from[1]+dz*Math.min(1,next/length);
+    let x=from[0]+dx*Math.min(1,next/length),z=from[1]+dz*Math.min(1,next/length);
+    const horizontal=dx!==0;
+    const street=horizontal?Math.sign(z)*car.r:Math.sign(x)*car.r;
+    const along=horizontal?x:z;
+    const offset=streetOffset(street,along,horizontal);
+    if(horizontal)z+=offset;else x+=offset;
     car.distance=next;
-    car.heading=Math.atan2(dx,dz);
+    const slope=(streetOffset(street,along+1,horizontal)-streetOffset(street,along-1,horizontal))*.5;
+    const heading=horizontal?Math.atan2(dx,dx*slope):Math.atan2(dz*slope,dz);
+    const angle=Math.atan2(Math.sin(heading-car.heading),Math.cos(heading-car.heading));
+    car.heading+=angle*Math.min(1,dt*11);
     car.physics.position.set(x,.63,z);
     car.physics.quaternion.setFromEuler(0,car.heading,0);
     car.physics.aabbNeedsUpdate=true;
-    car.model.visible=true;
+    const playerDistance=Math.hypot(p.x-x,p.z-z);
+    car.model.visible=!indoors&&playerDistance<130;
     car.model.position.set(x,0,z);
     car.model.rotation.y=car.heading;
-    animateRoadCar(car.model,car.speed,0,dt);
+    if(car.model.visible)animateRoadCar(car.model,car.speed,0,dt);
+    if(car.imported&&!car.importRequested&&playerDistance<38&&streetTime>=nextTrafficImport){
+      car.importRequested=true;
+      nextTrafficImport=streetTime+1.2;
+      mountImportedModel(car.model,car.imported,4.25,2.02,0,{vehicle:'road'}).then(loaded=>{
+        if(!loaded)car.importRequested=false;
+      });
+    }
     if(car.distance>=length){car.distance-=length;car.leg=(car.leg+1)%4;}
   }
   world.broadphase.dirty=true;
@@ -2187,6 +2206,24 @@ const ramps=[
   {name:'East Avenue Launch',x:80,z:104,angle:-.33,width:6.3,length:14},
   {name:'Foundry Container Jump',x:-48,z:-337,angle:-.34,width:9,length:29}
 ];
+const skywayPlatforms=buildContainerSkyway(scene,solid,body,C,box,sign);
+let skywayStage=0,skywayVehicle=null;
+function tickContainerSkyway(){
+  const vehicle=active;
+  const p=position();
+  if(!vehicle||vehicle.aircraft||vehicle.boat||Math.abs(p.x+73)>6.2||p.z>-265||p.z<-386){
+    skywayStage=0;
+    skywayVehicle=null;
+    return;
+  }
+  if(skywayVehicle!==vehicle){skywayVehicle=vehicle;skywayStage=0;}
+  const platform=skywayPlatforms[skywayStage];
+  if(!platform||vehicle.airborne||p.z>platform.start-.7||p.z<platform.end+.7||
+    Math.abs(p.y-vehicle.rest-platform.height)>.6)return;
+  skywayStage++;
+  if(skywayStage===skywayPlatforms.length)sayCombat('Container Skyway complete · 3 gaps cleared');
+  else sayCombat('Container Skyway · Deck '+skywayStage+' of '+skywayPlatforms.length);
+}
 for(const {name,x,z,angle,width,length} of ramps){
   const thickness=.36,y=Math.sin(Math.abs(angle))*length/2-.47;
   const mesh=box(scene,x,y,z,width,thickness,length,0x546b80);
@@ -2850,14 +2887,15 @@ function roadSurface(x,z){
   if(isCoastal(x,z))return Math.abs(z-80)<5?'asphalt':'sand';
   if(inProving(x,z)){
     const paved=(Math.abs(x)<8.5||Math.abs(z+272)<6.5||Math.abs(x+47)<7.5&&Math.abs(z+254)<48||
+      Math.abs(x+73)<6.5&&z<-200||Math.abs(x-72)<8&&z<-260||
       Math.hypot(x-48,z+266)<31||motorRoads.some(([rx,rz,w,d])=>Math.abs(x-rx)<w/2&&Math.abs(z-rz)<d/2));
     return paved?'asphalt':'grass';
   }
   if(airportContains(x,z))return Math.abs(x+78)<11||Math.abs(z+515)<6&&x<134||
     worksRoads.some(([rx,rz,w,d])=>Math.abs(x-rx)<w/2&&Math.abs(z-rz)<d/2)||
     (x>260&&z<-550&&waterfrontRoad.some(point=>(point.x-x)**2+(point.z-z)**2<39))?'asphalt':'grass';
-  return roads.some(road=>Math.abs(x-road-streetOffset(road,z,false))<6.6||
-    Math.abs(z-road-streetOffset(road,x,true))<6.6)?'asphalt':'concrete';
+  return roads.some(road=>Math.abs(x-road-streetOffset(road,z,false))<streetHalfWidth||
+    Math.abs(z-road-streetOffset(road,x,true))<streetHalfWidth)?'asphalt':'concrete';
 }
 const surfaceHandling={
   asphalt:{speed:1,grip:9,resistance:0},
@@ -5109,6 +5147,7 @@ function frame(time){
     if(race)updateRace(dt);else updateJob(dt);
     tickBout(dt);
     tickSpeedTrap();
+    tickContainerSkyway();
     tickAirport(dt);
     tickScenicFlight(dt);
     tickFerry(dt);

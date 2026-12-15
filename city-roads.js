@@ -1,4 +1,5 @@
 import * as T from 'three';
+export const streetHalfWidth=8.2;
 
 export function streetOffset(street, along, acrossTown) {
   if (along <= -120 || along >= 120) return 0;
@@ -17,7 +18,7 @@ export function buildCityRoads(scene, material, roads) {
       const along=-150+i*2;
       const cross=street+streetOffset(street,along,horizontal);
       for (const side of [-1,1]) {
-        const edge=cross+side*6.5;
+        const edge=cross+side*streetHalfWidth;
         positions.push(horizontal?along:edge,horizontal?.018:.016,horizontal?edge:along);
         uv.push((side+1)/2,i/150);
       }

@@ -4,10 +4,53 @@ export const provingLocations=[
   {name:'North Proving Grounds',x:0,z:-153},
   {name:'Velocity Straight',x:0,z:-338},
   {name:'Skid Circle',x:48,z:-266},
-  {name:'Launch Alley',x:-47,z:-250}
+  {name:'Launch Alley',x:-47,z:-250},
+  {name:'Foundry Container Skyway',x:-73,z:-257},
+  {name:'Foundry Mega Ramp',x:72,z:-366}
 ];
 export function inProving(x,z){
   return x>proving.left&&x<proving.right&&z>proving.north&&z<proving.south;
+}
+export function buildContainerSkyway(scene,solid,body,C,box,sign){
+  const asphalt=0x404e57, deck=0x768a90, orange=0xffaa50;
+  const slope=(x,start,end,low,high,width)=>{
+    const length=Math.hypot(end-start,high-low);
+    const angle=Math.atan2(high-low,start-end);
+    const y=(high+low)/2-.16,z=(start+end)/2;
+    const mesh=box(scene,x,y,z,width,.32,length,deck);
+    mesh.rotation.x=angle;
+    const collider=body(x,y,z,new C.Box(new C.Vec3(width/2,.16,length/2)));
+    collider.quaternion.setFromEuler(angle,0,0);
+    collider.aabbNeedsUpdate=true;
+    for(const side of [-1,1]){
+      const stripe=box(scene,x+side*(width/2-.27),y+.18,z,.22,.04,length,orange);
+      stripe.rotation.x=angle;
+    }
+  };
+  const x=-73;
+  box(scene,x,.045,-250,13,.075,100,asphalt);
+  slope(x,-266,-292,0,5.9,11);
+  const platforms=[
+    {start:-292,end:-306,height:5.9,color:0xa95848},
+    {start:-310,end:-324,height:5.05,color:0x4c8294},
+    {start:-329,end:-343,height:4.18,color:0xb78548},
+    {start:-349,end:-364,height:3.28,color:0x558574}
+  ];
+  for(const [index,{start,end,height,color}] of platforms.entries()){
+    const z=(start+end)/2,d=start-end;
+    solid(x,height/2,z,11,height,d,color);
+    for(const side of [-1,1]){
+      box(scene,x+side*5.05,height+.035,z,.24,.06,d,orange);
+      for(let rib=1;rib<d;rib+=2)box(scene,x+side*5.52,height*.47,start-rib,.045,height*.88,.15,0x526068);
+    }
+    if(index<platforms.length-1)slope(x,end+2.6,end,height,height+.40,10.6);
+  }
+  slope(x,-385,-364,0,3.28,11);
+  box(scene,72,.045,-322,16,.075,122,asphalt);
+  slope(72,-343,-305,0,8.1,14);
+  sign('CONTAINER SKYWAY',x+8,3.3,-262,Math.PI,8.5);
+  sign('MEGA RAMP · SOUTHBOUND',72-9,3.5,-354,0,9);
+  return platforms;
 }
 export function buildProving(scene,solid,body,C,box,sign){
   const asphalt=0x39454d,paint=0xe7ddbe,grass=0x577262,rail=0x738499;
