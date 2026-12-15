@@ -888,7 +888,9 @@ function addLocal(x,z,index,home=null,radius=0,line){
   model.scale.setScalar(.87+(index%4)*.07);
   model.visible=false;
   scene.add(model);
-  locals.push({model,x,z,home,radius,phase:index*.9,name:localNames[index%localNames.length],line,downUntil:0});
+  const phase=index*.9;
+  locals.push({model,x,z,home,radius,phase,routeDistance:phase*7,walkDistance:0,walkSpeed:0,
+    name:localNames[index%localNames.length],line,downUntil:0});
 }
 for(const [index,block] of layout.entries()){
   addLocal(block.x,block.z,index,null,11.65,streetLines[index%streetLines.length]);
@@ -911,7 +913,7 @@ function updateLocals(dt){
   for(const local of locals){
     const {model,x,z,home,radius,phase}=local;
     model.visible=local.downUntil<=localTime&&!race&&home===indoors&&Math.abs(x-p.x)<52&&Math.abs(z-p.z)<52;
-    if(!model.visible)continue;
+    if(!model.visible){local.walkSpeed=0;continue;}
     if(!home&&radius){
       if(weather()==='Rain'&&!local.umbrella){
         const cover=new T.Group();
@@ -927,12 +929,14 @@ function updateLocals(dt){
     }
     let dx=0,dz=0;
     if(radius){
-      const t=(localTime*1.35+phase*7)%(radius*8);
+      const t=local.routeDistance%(radius*8);
       const side=Math.floor(t/(radius*2));
       const offset=t%(radius*2)-radius;
       dx=[offset,radius,-offset,-radius][side];
       dz=[-radius,offset,radius,-offset][side];
-      model.rotation.y=[Math.PI/2,0,-Math.PI/2,Math.PI][side];
+      const heading=[Math.PI/2,0,-Math.PI/2,Math.PI][side];
+      const turn=Math.atan2(Math.sin(heading-model.rotation.y),Math.cos(heading-model.rotation.y));
+      model.rotation.y+=turn*(1-Math.exp(-dt*11));
     }else{
       model.rotation.y=Math.atan2(p.x-x,p.z-z);
     }
@@ -940,9 +944,13 @@ function updateLocals(dt){
     const gapX=targetX-p.x,gapZ=targetZ-p.z;
     const gap=Math.hypot(gapX,gapZ);
     const clearance=active&&!active.aircraft&&!active.boat?1.8:.8;
-    const sidestep=radius&&gap>.01&&gap<clearance?clearance/gap-1:0;
-    model.position.set(targetX+gapX*sidestep,.5,targetZ+gapZ*sidestep);
-    for(const leg of [3,4])model.children[leg].rotation.x=radius?Math.sin(localTime*6+phase+leg*Math.PI)*.4:0;
+    const pace=radius?1.35*T.MathUtils.smoothstep(gap,clearance*.82,clearance+1.1):0;
+    local.walkSpeed=T.MathUtils.lerp(local.walkSpeed,pace,1-Math.exp(-dt*7));
+    const step=local.walkSpeed*dt;
+    local.routeDistance+=step;
+    local.walkDistance+=step;
+    model.position.set(targetX,radius?.66:.5,targetZ);
+    for(const leg of [3,4])model.children[leg].rotation.x=Math.sin(local.walkDistance*5.4+leg*Math.PI)*Math.min(.4,local.walkSpeed*.30);
   }
 }
 function nearbyLocal(){
@@ -5064,7 +5072,6 @@ function frame(time){
     nextImportUpdate=time+85;
     updateImportedDistricts(position());
   }
-  updateImportedResidents(locals,position(),localTime,streamModels);
   if(dispatchTimer>0){
     dispatchTimer=Math.max(0,dispatchTimer-dt);
     if(!dispatchTimer)dispatchBanner.hidden=true;
@@ -5119,6 +5126,7 @@ function frame(time){
     pavementWetness=T.MathUtils.lerp(pavementWetness,weather()==='Rain'?1:0,1-Math.exp(-dt*(weather()==='Rain'?.12:.026)));
   }
   updateLocals(playing?dt:0);
+  updateImportedResidents(locals,position(),streamModels);
   updateTeam(playing?dt:0);
   if(!playing)home.tick(0,position());
   const walkPhase=phaseAt(0,40,streetTime);

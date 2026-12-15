@@ -62,9 +62,9 @@ export function mountImportedModel(parent, key, length, width, ground, options =
       throw new Error('Invalid model bounds');
     }
     const center = bounds.getCenter(new T.Vector3());
-    const scale = Math.min(length / size[axis], width / size.x);
+    const scale = length / size[axis];
     alignment.position.set(-center.x, -bounds.min.y, -center.z);
-    pivot.scale.setScalar(scale);
+    pivot.scale.setScalar(Math.min(scale, width / size.x));
     pivot.position.y = ground;
     parent.add(pivot);
     for (const part of fallback) part.visible = false;
@@ -76,24 +76,26 @@ export function mountImportedModel(parent, key, length, width, ground, options =
   });
 }
 
-export function updateImportedResidents(locals, player, time, streamModels) {
+export function updateImportedResidents(locals, player, streamModels) {
   for (const [index, local] of locals.entries()) {
     const person = local.model;
     if (!person.visible || Math.hypot(person.position.x - player.x, person.position.z - player.z) > 45) continue;
     if (local.importedVisual) {
-      const step = time * 7 + local.phase;
-      local.importedVisual.position.y = -.5 + (local.radius ? Math.abs(Math.sin(step)) * .035 : 0);
-      local.importedVisual.rotation.z = local.radius ? Math.sin(step) * .026 : 0;
+      const { pivot, legs } = local.importedVisual;
+      const stride = Math.min(1, local.walkSpeed / 1.35);
+      const step = local.walkDistance * 5.4;
+      pivot.position.y = (-.5 + Math.abs(Math.sin(step)) * stride * .022)/person.scale.y;
+      for (let i=0;i<legs.length;i++) legs[i].rotation.x = Math.sin(step+i*Math.PI)*stride*.42;
       continue;
     }
     if (!streamModels || local.importRequested || performance.now() < (local.importRetryAt ?? 0)) continue;
     local.importRequested = true;
     const number = String(index % 20 + 1).padStart(2, '0');
-    mountImportedModel(person, 'npc-pack', 1.72, .88, -.5, {
+    mountImportedModel(person, 'npc-pack', 1.87/person.scale.y, Infinity, -.5/person.scale.y, {
       axis: 'y',
       node: 'NPC ' + number,
       keep: local.umbrella ? [local.umbrella] : [],
-      onMount(pivot) { local.importedVisual = pivot; }
+      onMount(pivot) { local.importedVisual = { pivot, legs: rigResident(pivot) }; }
     }).then(loaded => {
       if (loaded) return;
       local.importRequested = false;
@@ -101,6 +103,50 @@ export function updateImportedResidents(locals, player, time, streamModels) {
     });
     break;
   }
+}
+
+function rigResident(pivot) {
+  pivot.updateWorldMatrix(true,true);
+  const inverse=pivot.matrixWorld.clone().invert();
+  const bounds=new T.Box3();
+  const sources=[];
+  pivot.traverse(mesh=>{
+    if(!mesh.isMesh)return;
+    const geometry=mesh.geometry.clone().applyMatrix4(inverse.clone().multiply(mesh.matrixWorld));
+    geometry.computeBoundingBox();
+    bounds.union(geometry.boundingBox);
+    sources.push({geometry,material:mesh.material});
+  });
+  if(bounds.isEmpty())return [];
+  const height=bounds.max.y-bounds.min.y;
+  const hips=bounds.min.y+height*.48;
+  const root=new T.Bone();
+  const legs=[new T.Bone(),new T.Bone()];
+  for(const [index,leg] of legs.entries()){
+    leg.position.set((index?1:-1)*(bounds.max.x-bounds.min.x)*.16,hips,0);
+    root.add(leg);
+  }
+  pivot.clear();
+  pivot.add(root);
+  for(const {geometry,material} of sources){
+    const points=geometry.getAttribute('position');
+    const indices=new Uint16Array(points.count*4);
+    const weights=new Float32Array(points.count*4);
+    for(let i=0;i<points.count;i++){
+      const legWeight=1-T.MathUtils.smoothstep(points.getY(i),hips-height*.06,hips+height*.035);
+      indices[i*4+1]=points.getX(i)<0?1:2;
+      weights[i*4]=1-legWeight;
+      weights[i*4+1]=legWeight;
+    }
+    geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(indices,4));
+    geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
+    const mesh=new T.SkinnedMesh(geometry,material);
+    pivot.add(mesh);
+    pivot.updateWorldMatrix(true,true);
+    mesh.bind(new T.Skeleton([root,...legs]),mesh.matrixWorld);
+    mesh.frustumCulled=false;
+  }
+  return legs;
 }
 
 export function buildImportedDistricts(scene, addCollider) {
