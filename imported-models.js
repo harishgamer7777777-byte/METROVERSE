@@ -76,7 +76,7 @@ export function mountImportedModel(parent, key, length, width, ground, options =
   });
 }
 
-export function updateImportedResidents(locals, player, time) {
+export function updateImportedResidents(locals, player, time, streamModels) {
   for (const [index, local] of locals.entries()) {
     const person = local.model;
     if (!person.visible || Math.hypot(person.position.x - player.x, person.position.z - player.z) > 45) continue;
@@ -86,7 +86,7 @@ export function updateImportedResidents(locals, player, time) {
       local.importedVisual.rotation.z = local.radius ? Math.sin(step) * .026 : 0;
       continue;
     }
-    if (local.importRequested || performance.now() < (local.importRetryAt ?? 0)) continue;
+    if (!streamModels || local.importRequested || performance.now() < (local.importRetryAt ?? 0)) continue;
     local.importRequested = true;
     const number = String(index % 20 + 1).padStart(2, '0');
     mountImportedModel(person, 'npc-pack', 1.72, .88, -.5, {
@@ -99,6 +99,7 @@ export function updateImportedResidents(locals, player, time) {
       local.importRequested = false;
       local.importRetryAt = performance.now() + 5000;
     });
+    break;
   }
 }
 

@@ -9,6 +9,7 @@ import { phaseAt, signalAhead, buildSignals } from './traffic-signals.js';
 import { buildHome, housePin, bay, hillHomeOffset } from './home.js';
 import { buildTower, towerLocation, towerStops } from './tower.js';
 import { dressStreets, asphaltSurface } from './streetscape.js';
+import { buildCityRoads, streetOffset } from './city-roads.js';
 import { cityPatrolZone, patrolSpawn, closestRoadNode, steerPatrol } from './road-pursuit.js';
 import { makeDriverTransfer, animateTransfer, driverSeat, roadPosition } from './driver-entry.js';
 import { createForest, forest, forestLocations, inForest, safariSpecies } from './forest.js';
@@ -92,24 +93,23 @@ const lamps=[];
 let pavementWetness=0;
 const roads = [-120,-80,-40,0,40,80,120];
 const paintSignals=buildSignals(scene,box,roads);
-const asphalt=asphaltSurface(),roadPlane=new T.PlaneGeometry(13,300);
+const asphalt=asphaltSurface();
+buildCityRoads(scene,asphalt,roads);
 for (const n of roads) {
-  for(const [x,z,yaw] of [[n,0,0],[0,n,Math.PI/2]]){
-    const road=new T.Mesh(roadPlane,asphalt);
-    road.rotation.set(-Math.PI/2,0,yaw,'XYZ');
-    road.position.set(x,yaw?.018:.016,z);
-    road.receiveShadow=true;
-    scene.add(road);
-  }
   for (let q=-147;q<149;q+=4) {
     if (roads.some(r=>Math.abs(q-r)<8)) continue;
-    stripes.push([n,q,.12,1.8],[q,n,1.8,.12]);
+    for (const horizontal of [false,true]){
+      const cross=n+streetOffset(n,q,horizontal);
+      const derivative=(streetOffset(n,q+1,horizontal)-streetOffset(n,q-1,horizontal))*.5;
+      stripes.push(horizontal?[q,cross,1.8,.12,-Math.atan(derivative)]:[cross,q,.12,1.8,Math.atan(derivative)]);
+    }
   }
 }
 const laneMarkings = new T.InstancedMesh(cube,material(0xdbad65),stripes.length);
 const stripeTransform = new T.Object3D();
-stripes.forEach(([x,z,w,d],index)=>{
+stripes.forEach(([x,z,w,d,yaw],index)=>{
   stripeTransform.position.set(x,.026,z);
+  stripeTransform.rotation.y=yaw;
   stripeTransform.scale.set(w,.015,d);
   stripeTransform.updateMatrix();
   laneMarkings.setMatrixAt(index,stripeTransform.matrix);
@@ -156,7 +156,9 @@ for(let i=0;i<roads.length-1;i++)for(let j=0;j<roads.length-1;j++){
   if((x===60&&z===-20)||(x===20&&z===-60)||(i+2*j)%7===0||venues.some(item=>item.x===x&&item.z===z))continue;
   const n=nextResidenceNumber++;
   const side=n%2?1:-1;
-  venues.push(numberedHome(n,{x,z,doorX:x-2+(n%4)*1.25,doorZ:z+side*12,color:homeColours[n%6],district:'Downtown',exterior:true}));
+  const houseX=x+((n*7)%9-4)*.5,houseZ=z+((n*5)%7-3)*.46;
+  venues.push(numberedHome(n,{x:houseX,z:houseZ,lotX:x,lotZ:z,doorX:houseX-2+(n%4)*1.25,
+    doorZ:houseZ+side*12,color:homeColours[n%6],district:'Downtown',exterior:true}));
 }
 const willowLots=[
   {x:543,z:29,w:11,d:15,h:5,c:0xb3957b,wing:1},
@@ -270,7 +272,7 @@ for (let i=0;i<roads.length-1;i++) for (let j=0;j<roads.length-1;j++) {
     box(scene,x-11,2.05,z-11,.16,4.1,.16,0x394654);
     lamps.push(box(scene,x-11,4.12,z-10.78,.46,.16,.74,0xe6d29b,0x544222));
   }
-  const venue=venues.find(candidate=>candidate.x===x&&candidate.z===z);
+  const venue=venues.find(candidate=>(candidate.lotX??candidate.x)===x&&(candidate.lotZ??candidate.z)===z);
   const towerBlock=(x===60&&z===-20)||(x===20&&z===-60);
   const park=!towerBlock&&!venue&&(i+2*j)%7===0;
   layout.push({x,z,park});
@@ -1566,9 +1568,10 @@ function tickRoadPatches(dt){
     patch.surface.visible=patch.life>0;
   }
 }
-const worksRoads=[[172,-515,126,12],[240,-535,12,52],[258,-558,88,12],
-  [280,-620,12,124],[463,-646,360,12],[635,-674,12,56]];
+const worksRoads=[[172,-515,126,12],[240,-535,12,52],[258,-558,88,12]];
 for(const [x,z,w,d] of worksRoads)box(scene,x,.056,z,w,.068,d,0x404a50);
+const waterfrontRoad=willowRoad([[276,-558],[281,-593],[280,-620],[301,-643],[362,-653],
+  [433,-630],[503,-650],[566,-641],[617,-655],[635,-674]],false,12);
 sign('WESTFIELD AIRPORT ANNEX',275,3,-610,0,10);
 sign('NEW YORK WATERFRONT',628,3,-662,0,10);
 for(let x=131;x<236;x+=8)box(scene,x,.099,-515,3.6,.018,.15,0xe2c697);
@@ -2842,8 +2845,11 @@ function roadSurface(x,z){
       Math.hypot(x-48,z+266)<31||motorRoads.some(([rx,rz,w,d])=>Math.abs(x-rx)<w/2&&Math.abs(z-rz)<d/2));
     return paved?'asphalt':'grass';
   }
-  if(airportContains(x,z))return Math.abs(x+78)<11||Math.abs(z+515)<6&&x<134||worksRoads.some(([rx,rz,w,d])=>Math.abs(x-rx)<w/2&&Math.abs(z-rz)<d/2)?'asphalt':'grass';
-  return roads.some(road=>Math.abs(x-road)<6.6||Math.abs(z-road)<6.6)?'asphalt':'concrete';
+  if(airportContains(x,z))return Math.abs(x+78)<11||Math.abs(z+515)<6&&x<134||
+    worksRoads.some(([rx,rz,w,d])=>Math.abs(x-rx)<w/2&&Math.abs(z-rz)<d/2)||
+    (x>260&&z<-550&&waterfrontRoad.some(point=>(point.x-x)**2+(point.z-z)**2<39))?'asphalt':'grass';
+  return roads.some(road=>Math.abs(x-road-streetOffset(road,z,false))<6.6||
+    Math.abs(z-road-streetOffset(road,x,true))<6.6)?'asphalt':'concrete';
 }
 const surfaceHandling={
   asphalt:{speed:1,grip:9,resistance:0},
@@ -2928,7 +2934,7 @@ function move(dt){
     }
     legs.forEach((leg,index)=>{leg.rotation.x=(forward||right)?Math.sin(steps+index*Math.PI)*.58:0});
   }
-  world.step(1/120,dt,8);
+  world.step(1/60,dt,4);
   if(active&&!active.boat&&!active.aircraft){
     if(isWater(active.physics.position.x,active.physics.position.z)){
       active.physics.position.x=coast.edge+3;
@@ -3324,7 +3330,11 @@ $('clear-waypoint').onclick=()=>selectWaypoint(null);
 function drawRoute(ctx,p,target,mapX,mapZ){
   const nearest=value=>roads.reduce((best,road)=>Math.abs(value-road)<Math.abs(value-best)?road:best);
   const startRoad=nearest(p.z),endRoad=nearest(target.z),vertical=nearest(target.x);
-  const route=(inWillow(target.x,target.z)||inHighway(target.x,target.z))&&p.x<149?
+  const route=target.id==='nyc-annex'||target.id==='westfield-annex'?
+    [...(p.z>-550?[[-78,-515],[240,-515],[240,-558]]:[]),
+      ...waterfrontRoad.filter((mark,index)=>index%5===0&&mark.x>=Math.min(p.x,target.x-20)&&mark.x<=target.x)
+        .map(mark=>[mark.x,mark.z]),[target.x,target.z]]:
+    (inWillow(target.x,target.z)||inHighway(target.x,target.z))&&p.x<149?
     [[p.x,startRoad],[120,startRoad],[120,40],...highwayRoute.filter((mark,index)=>index%8===0&&mark.x<target.x).map(mark=>[mark.x,mark.z]),[target.x,target.z]]:
     inWillow(target.x,target.z)?[...(p.x<149?[[p.x,startRoad],[120,startRoad],[120,-80]]:[]),...(inWillow(p.x,p.z)?[]:[[563,-80],[563,-33],[548,13]]),[target.x,target.z]]:target.x>=740&&target.z<-98&&target.z>-112?
     [...(p.x<149?[[p.x,startRoad],[120,startRoad],[120,-80]]:[]),[695,-105],[745,-105],[target.x,target.z]]:target.z<-495&&target.x>130&&p.z>-495?
@@ -4911,11 +4921,11 @@ try{
   $('intro').textContent='WebGL 2 is unavailable in this browser. Enable hardware acceleration or open the game in another browser.';
 }
 const resolutionCaps={"low":0.6,"medium":0.8,"performance":1,"high":1.25,"detail":1.65,"cinematic":2};
+let adaptiveScale=1,frameAverage=1/60,nextResolutionCheck=0;
 function resize(){
-  const cap=resolutionCaps[$('graphics').value]??resolutionCaps.detail;
-  renderer.setPixelRatio(Math.min(cap,devicePixelRatio*(cap<1?cap:1)));
-  renderer.shadowMap.enabled=cap>=1.25;
-  asphalt.needsUpdate=true;
+  const cap=resolutionCaps[$('graphics').value]??resolutionCaps.performance;
+  renderer.setPixelRatio(Math.max(.5,Math.min(cap,devicePixelRatio)*adaptiveScale));
+  renderer.shadowMap.enabled=cap>=1.25&&adaptiveScale>=.88;
   renderer.setSize(innerWidth,innerHeight,false);
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
@@ -5044,17 +5054,31 @@ function updateBeach(dt,p){
 }
 let last=performance.now();
 let nextHud=0;
+let nextImportUpdate=0;
 const tripMeters=new WeakMap();
 function frame(time){
   const dt=Math.min(.05,(time-last)/1000);
   last=time;
-  updateImportedDistricts(position());
-  updateImportedResidents(locals,position(),localTime);
+  const streamModels=time>=nextImportUpdate;
+  if(streamModels){
+    nextImportUpdate=time+85;
+    updateImportedDistricts(position());
+  }
+  updateImportedResidents(locals,position(),localTime,streamModels);
   if(dispatchTimer>0){
     dispatchTimer=Math.max(0,dispatchTimer-dt);
     if(!dispatchTimer)dispatchBanner.hidden=true;
   }
   const playing=!photoMode&&!paused&&!dispatchCall.open&&!mapDialog.open&&!jobMenu.open&&!puzzle.open&&!garage.open&&!phone.open&&!activities.open&&!$('room').open&&!saveDialog.open;
+  if(playing&&!document.hidden){
+    frameAverage+=.035*(dt-frameAverage);
+    if(time>=nextResolutionCheck){
+      nextResolutionCheck=time+2800;
+      const scale=frameAverage>.024?Math.max(.55,adaptiveScale-.12):
+        frameAverage<.0175?Math.min(1,adaptiveScale+.04):adaptiveScale;
+      if(scale!==adaptiveScale){adaptiveScale=scale;resize();}
+    }
+  }
   if(!playing&&thumbInput.id!==null)clearThumbstick();
   pollController(playing);
   updateEngineSound(playing);
@@ -5324,7 +5348,7 @@ if(renderer){
   scene.environmentIntensity=.65;
   reflection.dispose();
   environment.dispose();
-  try{$('graphics').value=profileStorage.getItem('metroverse-graphics')||'detail';}catch{}
+  try{$('graphics').value=profileStorage.getItem('metroverse-graphics')||'performance';}catch{}
   $('graphics').onchange=()=>{
     resize();
     try{profileStorage.setItem('metroverse-graphics',$('graphics').value);}catch{}
