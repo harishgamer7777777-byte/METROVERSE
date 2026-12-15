@@ -934,7 +934,12 @@ function updateLocals(dt){
     }else{
       model.rotation.y=Math.atan2(p.x-x,p.z-z);
     }
-    model.position.set(x+dx,.5,z+dz);
+    const targetX=x+dx,targetZ=z+dz;
+    const gapX=targetX-p.x,gapZ=targetZ-p.z;
+    const gap=Math.hypot(gapX,gapZ);
+    const clearance=active&&!active.aircraft&&!active.boat?1.8:.8;
+    const sidestep=radius&&gap>.01&&gap<clearance?clearance/gap-1:0;
+    model.position.set(targetX+gapX*sidestep,.5,targetZ+gapZ*sidestep);
     for(const leg of [3,4])model.children[leg].rotation.x=radius?Math.sin(localTime*6+phase+leg*Math.PI)*.4:0;
   }
 }
@@ -2878,9 +2883,15 @@ function move(dt){
     const moisture=Math.max(pavementWetness,.88*localizedWetness(car.physics.position.x,car.physics.position.z));
     const wetGrip=1-moisture*(car.newTyres?.15:.37);
     const grip=handling.grip*wetGrip*(car.importedHandling?.grip??1)*(offRoad&&surface!=='asphalt'?1.16:1);
-    const traction=1-Math.exp(-dt*(car.airborne?1.15:boost?grip*.52:grip));
-    car.physics.velocity.x=T.MathUtils.lerp(car.physics.velocity.x,Math.sin(car.heading)*car.speed,traction);
-    car.physics.velocity.z=T.MathUtils.lerp(car.physics.velocity.z,Math.cos(car.heading)*car.speed,traction);
+    const velocity=car.physics.velocity;
+    const fx=Math.sin(car.heading),fz=Math.cos(car.heading);
+    const longitudinal=velocity.x*fx+velocity.z*fz;
+    const lateral=velocity.x*fz-velocity.z*fx;
+    const driveResponse=1-Math.exp(-dt*(car.airborne?.24:car.braking?12:8));
+    const nextForward=T.MathUtils.lerp(longitudinal,car.speed,driveResponse);
+    const nextLateral=lateral*Math.exp(-dt*(car.airborne?.16:boost?grip*.48:grip));
+    velocity.x=fx*nextForward+fz*nextLateral;
+    velocity.z=fz*nextForward-fx*nextLateral;
     const rampContact=world.contacts.find(({bi,bj,ni})=>
       (bi===car.physics&&ni.y<-.72||bj===car.physics&&ni.y>.72)&&Math.abs(ni.y)<.993);
     if(rampContact&&!car.airborne){
@@ -5038,7 +5049,7 @@ function frame(time){
   const dt=Math.min(.05,(time-last)/1000);
   last=time;
   updateImportedDistricts(position());
-  updateImportedResidents(locals,position());
+  updateImportedResidents(locals,position(),localTime);
   if(dispatchTimer>0){
     dispatchTimer=Math.max(0,dispatchTimer-dt);
     if(!dispatchTimer)dispatchBanner.hidden=true;

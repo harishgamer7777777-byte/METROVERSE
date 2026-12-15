@@ -37,7 +37,7 @@ export function mountImportedModel(parent, key, length, width, ground, options =
   const fallback = parent.children.filter(part => !keep.includes(part));
   return loadAsset(key).then(({ scene }) => {
     if (!parent.parent) return;
-    const source = node ? scene.getObjectByName(node) : scene;
+    const source = node ? scene.getObjectByName(T.PropertyBinding.sanitizeNodeName(node)) : scene;
     if (!source) throw new Error('Missing source node: ' + node);
     const model = source.clone();
     if (node) {
@@ -76,14 +76,29 @@ export function mountImportedModel(parent, key, length, width, ground, options =
   });
 }
 
-export function updateImportedResidents(locals, player) {
+export function updateImportedResidents(locals, player, time) {
   for (const [index, local] of locals.entries()) {
     const person = local.model;
-    if (!person || person.userData.importRequested || !person.visible ||
-        Math.hypot(person.position.x - player.x, person.position.z - player.z) > 28) continue;
-    person.userData.importRequested = true;
+    if (!person.visible || Math.hypot(person.position.x - player.x, person.position.z - player.z) > 45) continue;
+    if (local.importedVisual) {
+      const step = time * 7 + local.phase;
+      local.importedVisual.position.y = -.5 + (local.radius ? Math.abs(Math.sin(step)) * .035 : 0);
+      local.importedVisual.rotation.z = local.radius ? Math.sin(step) * .026 : 0;
+      continue;
+    }
+    if (local.importRequested || performance.now() < (local.importRetryAt ?? 0)) continue;
+    local.importRequested = true;
     const number = String(index % 20 + 1).padStart(2, '0');
-    mountImportedModel(person, 'npc-pack', 1.72, .88, -.5, { axis: 'y', node: 'NPC ' + number });
+    mountImportedModel(person, 'npc-pack', 1.72, .88, -.5, {
+      axis: 'y',
+      node: 'NPC ' + number,
+      keep: local.umbrella ? [local.umbrella] : [],
+      onMount(pivot) { local.importedVisual = pivot; }
+    }).then(loaded => {
+      if (loaded) return;
+      local.importRequested = false;
+      local.importRetryAt = performance.now() + 5000;
+    });
   }
 }
 
