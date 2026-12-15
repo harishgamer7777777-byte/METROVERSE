@@ -142,3 +142,19 @@ dialog :is(input[type=search],select,textarea) {
   .character-row canvas { width: 52px; height: 52px; }
 }
 @media(prefers-reduced-motion:reduce) { button { transition: none; } }
+
+#hpx-wallet{position:fixed;z-index:3;top:max(15px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:grid;grid-template-columns:auto auto;align-items:center;gap:4px 10px;padding:8px 12px;border:1px solid #9beed45c;background:#102531ed;border-radius:11px;color:#daf6ed;font-variant-numeric:tabular-nums}
+#hpx-wallet>span{font-size:.71rem;letter-spacing:.04em}
+#hpx-wallet>strong{font-weight:830;color:#b7f3d7}
+#hpx-wallet-change{grid-column:1/-1;text-align:right;color:#f4ba9c;font-size:.78rem}
+#hpx-wallet-change[data-gain=true]{color:#8befb5}
+.hpx-photo #hpx-wallet{visibility:hidden}
+.player-settings{margin:0 0 9px;border:1px solid var(--ui-border);padding:7px 9px;border-radius:10px;background:#102330}
+.player-settings summary{cursor:pointer;color:var(--ui-accent);font-size:.82rem}
+.player-settings label{display:grid;gap:4px;margin:8px 0 5px;font-size:.77rem}
+.player-settings :is(select,input){width:100%;border:1px solid var(--ui-border);border-radius:6px;background:#0e1d27;color:white;padding:6px}
+.player-settings button{padding:5px 8px;font-size:.78rem}
+.player-settings small{display:block;color:var(--ui-muted);margin-top:5px}
+#player-profile-status{color:var(--ui-warm);font-size:.78rem;margin:4px 0}
+#player-profile-status:empty{display:none}
+@media(max-width:650px){#hpx-wallet{top:10px;left:48%;padding:5px 6px;gap:3px 5px}#hpx-wallet span{font-size:.60rem}#hpx-wallet strong{font-size:.78rem}.player-settings input{font-size:16px}}
