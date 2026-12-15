@@ -123,6 +123,12 @@ dialog :is(input[type=search],select,textarea) {
 #city-map>small { margin-left: 8px; color: var(--ui-muted); }
 #city-map #map-locations button { min-height: 44px; border-radius: 8px; }
 #overview { background: #122331; }
+#city-map { width: min(1120px, calc(100vw - 24px)); max-width: none; }
+#city-map #overview { width: min(100%, 72dvh, 780px); }
+#city-map #map-locations { max-height: 22dvh; overflow-y: auto; }
+@media (max-width: 600px) {
+  #city-map #overview { width: min(100%, 66dvh); }
+}
 @media (max-width: 650px) {
   .card { width: min(460px,100%); grid-template-columns: 1fr; gap: 16px; padding: 18px; }
   .menu-intro h1 { font-size: clamp(55px,17vw,88px); margin: 5px 0 8px; }

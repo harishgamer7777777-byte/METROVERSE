@@ -1528,9 +1528,16 @@ buildProving(scene,(x,y,z,w,h,d,color)=>{
   return solid(x,y,z,w,h,d,color);
 },body,C,box,sign);
 const airportNorth=-1161;
-const airportContains=(x,z)=>x>-96&&x<904&&z>=airportNorth&&z<=-388;
+const waterfrontBounds={left:904,right:1314,north:-955,south:-515};
+const inWaterfront=(x,z)=>x>=waterfrontBounds.left&&x<waterfrontBounds.right&&z>waterfrontBounds.north&&z<waterfrontBounds.south;
+const airportContains=(x,z)=>(x>-96&&x<904&&z>=airportNorth&&z<=-388)||inWaterfront(x,z);
 solid(404,-.27,(airportNorth-388)/2,1000,.54,773,0x597363);
-for(const x of [-96,904])solid(x,.65,(airportNorth-388)/2,.8,1.3,773,0x77848a);
+solid(-96,.65,(airportNorth-388)/2,.8,1.3,773,0x77848a);
+solid(904,.65,(airportNorth-955)/2,.8,1.3,206,0x77848a);
+solid(904,.65,(-515-388)/2,.8,1.3,127,0x77848a);
+solid(1109,-.27,-735,410,.54,440,0x667967);
+solid(1314,.65,-735,.8,1.3,440,0x77848a);
+for(const z of [-955,-515])solid(1109,.65,z,410,1.3,.8,0x77848a);
 solid(404,.65,airportNorth,1000,1.3,.8,0x77848a);
 box(scene,-78,.054,-766,22,.075,792,0x363f49);
 for(let z=-392;z>airportNorth+5;z-=14){
@@ -1598,7 +1605,18 @@ function tickRoadPatches(dt){
 const worksRoads=[[172,-515,126,12],[240,-535,12,52],[258,-558,88,12]];
 for(const [x,z,w,d] of worksRoads)box(scene,x,.056,z,w,.068,d,0x404a50);
 const waterfrontRoad=willowRoad([[276,-558],[281,-593],[280,-620],[301,-643],[362,-653],
-  [433,-630],[503,-650],[566,-641],[617,-655],[635,-674]],false,12);
+  [433,-630],[503,-650],[566,-641],[617,-655],[684,-663],[756,-637],[830,-646],[904,-651],
+  [967,-636],[1037,-653],[1092,-628],[1161,-645],[1227,-663],[1270,-706]],false,16);
+for(const [x,z,w,d,h,color] of [
+  [933,-592,16,13,6,0xa78567],[969,-604,23,15,9,0x75928d],[1001,-573,14,24,6,0x9c786b],
+  [1032,-610,18,18,13,0x73849a],[1071,-591,26,14,8,0xa3997c],[1110,-582,15,15,5,0x997c72],
+  [1150,-598,12,24,7,0x778c93],[1188,-616,22,15,11,0x9a856d],[1230,-616,28,13,15,0x627a88],
+  [1262,-583,15,21,9,0xa69b88],[1258,-793,21,18,24,0x607d8c],[1269,-863,14,23,17,0x778b96]
+]){
+  solid(x,h/2,z,w,h,d,color);
+  box(scene,x+w*.14,h+.36,z-d*.08,w*.62,.72,d*.74,0x435964);
+  for(let y=2;y<h-.8;y+=3)box(scene,x,y,z+d/2+.04,w*.70,.68,.10,0x6c9ba9);
+}
 sign('WESTFIELD AIRPORT ANNEX',275,3,-610,0,10);
 sign('NEW YORK WATERFRONT',628,3,-662,0,10);
 for(let x=131;x<236;x+=8)box(scene,x,.099,-515,3.6,.018,.15,0xe2c697);
@@ -3015,6 +3033,8 @@ function drawMap(){
   minimap.fillRect(0,0,170,170);
   minimap.fillStyle='#4b675c';
   minimap.fillRect(mx(-96),mz(airportNorth),1000*scale,773*scale);
+  minimap.fillRect(mx(waterfrontBounds.left),mz(waterfrontBounds.north),
+    (waterfrontBounds.right-waterfrontBounds.left)*scale,(waterfrontBounds.south-waterfrontBounds.north)*scale);
   minimap.fillRect(mx(proving.left),mz(proving.north),(proving.right-proving.left)*scale,(proving.south-proving.north)*scale);
   minimap.fillStyle='#a2a9af';
   for(const [x,z,w,d] of motorRoads)minimap.fillRect(mx(x-w/2),mz(z-d/2),w*scale,d*scale);
@@ -3300,7 +3320,8 @@ function collectPostcard(){
   return true;
 }
 const locations=[
-  {id:'nyc-annex',name:'New York Waterfront',x:635,z:-674,desc:'New York model via the waterfront access road'},
+  {id:'nyc-annex',name:'New York Waterfront',x:1037,z:-653,desc:'Uploaded New York skyline and extended waterfront district'},
+  {id:'waterfront-east',name:'East Waterfront Overlook',x:1270,z:-706,desc:'East end of the waterfront boulevard'},
   {id:'westfield-annex',name:'Westfield Airport Annex',x:280,z:-620,desc:'Imported airport via the terminal access road'},
   ...postcards,
   ...venues.filter(venue=>venue.owner===0),
@@ -3390,7 +3411,7 @@ $('clear-waypoint').onclick=()=>selectWaypoint(null);
 function drawRoute(ctx,p,target,mapX,mapZ){
   const nearest=value=>roads.reduce((best,road)=>Math.abs(value-road)<Math.abs(value-best)?road:best);
   const startRoad=nearest(p.z),endRoad=nearest(target.z),vertical=nearest(target.x);
-  const route=target.id==='nyc-annex'||target.id==='westfield-annex'?
+  const route=target.id==='nyc-annex'||target.id==='westfield-annex'||target.id==='waterfront-east'?
     [...(p.z>-550?[[-78,-515],[240,-515],[240,-558]]:[]),
       ...waterfrontRoad.filter((mark,index)=>index%5===0&&mark.x>=Math.min(p.x,target.x-20)&&mark.x<=target.x)
         .map(mark=>[mark.x,mark.z]),[target.x,target.z]]:
@@ -3414,28 +3435,36 @@ function drawRoute(ctx,p,target,mapX,mapZ){
   ctx.stroke();
 }
 function drawOverview(){
-  const mapX=value=>value<-250?124.25+(value+250)*.165:value>150?250.25+(value-150)*.132:203+value*.315,mapZ=value=>value<-388?16.32+(value+388)*.016:253+value*.61;
+  overview.setTransform(2,0,0,2,0,0);
+  const mapX=value=>value<-250?124.25+(value+250)*.165:value>150?250.25+(value-150)*.085:203+value*.315;
+  const mapZ=value=>value<-388?59+(value+388)*.067:253+value*.50;
   overview.fillStyle='#142233';
   overview.fillRect(0,0,360,360);
   overview.fillStyle='#4b675c';
-  overview.fillRect(mapX(-96),4,360-mapX(-96),Math.max(1,mapZ(-388)-4));
+  overview.fillRect(mapX(-96),mapZ(airportNorth),mapX(904)-mapX(-96),mapZ(-388)-mapZ(airportNorth));
+  overview.fillRect(mapX(waterfrontBounds.left),mapZ(waterfrontBounds.north),mapX(waterfrontBounds.right)-mapX(waterfrontBounds.left),mapZ(waterfrontBounds.south)-mapZ(waterfrontBounds.north));
+  overview.beginPath();
+  overview.strokeStyle='#a2a9af';
+  overview.lineWidth=2;
+  waterfrontRoad.forEach((p,i)=>i?overview.lineTo(mapX(p.x),mapZ(p.z)):overview.moveTo(mapX(p.x),mapZ(p.z)));
+  overview.stroke();
   overview.fillStyle='#a2a9af';
   for(const [x,z,w,d] of worksRoads)
     overview.fillRect(mapX(x-w/2),mapZ(z-d/2),mapX(x+w/2)-mapX(x-w/2),Math.max(1,mapZ(z+d/2)-mapZ(z-d/2)));
   overview.fillRect(mapX(proving.left),mapZ(proving.north),mapX(proving.right)-mapX(proving.left),mapZ(proving.south)-mapZ(proving.north));
   overview.fillStyle='#a2a9af';
-  for(const [x,z,w,d] of motorRoads)overview.fillRect(mapX(x-w/2),mapZ(z-d/2),w*.315,d*.61);
+  for(const [x,z,w,d] of motorRoads)overview.fillRect(mapX(x-w/2),mapZ(z-d/2),w*.315,d*.50);
   overview.fillStyle='#a5a99a';
-  overview.fillRect(mapX(-8.5),mapZ(-383),17*.315,234*.61);
-  overview.fillRect(mapX(-76),mapZ(-278.5),153*.315,13*.61);
+  overview.fillRect(mapX(-8.5),mapZ(-383),17*.315,234*.50);
+  overview.fillRect(mapX(-76),mapZ(-278.5),153*.315,13*.50);
   overview.fillStyle='#324f36';
-  overview.fillRect(mapX(745),mapZ(-138),mapX(953)-mapX(745),65*.61);
-  overview.fillRect(mapX(forest.west),mapZ(forest.north),mapX(forest.east)-mapX(forest.west),(forest.south-forest.north)*.61);
+  overview.fillRect(mapX(745),mapZ(-138),mapX(953)-mapX(745),65*.50);
+  overview.fillRect(mapX(forest.west),mapZ(forest.north),mapX(forest.east)-mapX(forest.west),(forest.south-forest.north)*.50);
   overview.fillStyle='#8a8067';
-  overview.fillRect(mapX(forest.west),mapZ(-85),mapX(forest.east)-mapX(forest.west),12.5*.61);
+  overview.fillRect(mapX(forest.west),mapZ(-85),mapX(forest.east)-mapX(forest.west),12.5*.50);
   overview.fillStyle='#567263';
-  overview.fillRect(mapX(149),mapZ(16),mapX(500)-mapX(149),90*.61);
-  overview.fillRect(mapX(495),mapZ(-33),mapX(746)-mapX(495),155*.61);
+  overview.fillRect(mapX(149),mapZ(16),mapX(500)-mapX(149),90*.50);
+  overview.fillRect(mapX(495),mapZ(-33),mapX(746)-mapX(495),155*.50);
   overview.strokeStyle='#b2b5a2';
   overview.lineWidth=2.6;
   for(const route of willowRoutes){
@@ -3444,11 +3473,11 @@ function drawOverview(){
     overview.stroke();
   }
   overview.fillStyle='#275b70';
-  overview.fillRect(mapX(coast.west),mapZ(coast.north),mapX(coast.edge)-mapX(coast.west),86*.61);
+  overview.fillRect(mapX(coast.west),mapZ(coast.north),mapX(coast.edge)-mapX(coast.west),86*.50);
   overview.fillStyle='#a38d68';
-  overview.fillRect(mapX(-250),mapZ(38),100*.315,86*.61);
+  overview.fillRect(mapX(-250),mapZ(38),100*.315,86*.50);
   overview.fillStyle='#d0b28d';
-  overview.fillRect(mapX(-282),mapZ(76),32*.315,8*.61);
+  overview.fillRect(mapX(-282),mapZ(76),32*.315,8*.50);
   for(const road of roads){
     overview.fillStyle='#36526a';
     overview.fillRect(mapX(road-6.5),mapZ(-150),4.1,183);

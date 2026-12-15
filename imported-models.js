@@ -160,7 +160,7 @@ function rigResident(pivot) {
 
 export function buildImportedDistricts(scene, addCollider) {
   const districts = [
-    { key: 'nyc', x: 635, z: -765, length: 300, width: 330 },
+    { key: 'nyc', x: 1075, z: -792, length: 310, width: 330 },
     { key: 'airport', x: 280, z: -755, length: 260, width: 280 }
   ];
   for (const district of districts) {
